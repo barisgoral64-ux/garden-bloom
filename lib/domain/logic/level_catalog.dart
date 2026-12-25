@@ -1,6 +1,7 @@
 import '../models/garden_models.dart';
 
-/// Handcrafted Gardenscapes-style progressive levels + endless generator.
+/// Handcrafted Gardenscapes-style Levels 1–10 (Tutorial, Firecracker, Crates,
+/// Rainbow Blast, Ice, Hidden Gnomes, Lemonade Drops, and Boss Finale) + endless scaling.
 abstract final class LevelCatalog {
   static const List<GardenTask> gardenTasks = [
     GardenTask(
@@ -10,7 +11,7 @@ abstract final class LevelCatalog {
       storyComplete: 'Su sesi bahçeye hemen hayat verdi! Harika bir seçim.',
       starCost: 1,
       mapX: 0.50,
-      mapY: 0.53,
+      mapY: 0.52,
       styles: [
         GardenStyleOption(name: 'Klasik Mermer', primaryHex: 0xFFE2E8F0, accentHex: 0xFF38BDF8),
         GardenStyleOption(name: 'Altın Lotus', primaryHex: 0xFFFDE047, accentHex: 0xFFF472B6),
@@ -20,11 +21,11 @@ abstract final class LevelCatalog {
     GardenTask(
       id: 'flowers',
       title: 'Gül & Çiçek Tarhı Ek',
-      storyIntro: 'Çeşmenin etrafındaki toprak bomboş. Rengârenk çiçekler ekelim!',
+      storyIntro: 'Çeşmenin etrafındaki tarhlara rengârenk çiçekler ekelim!',
       storyComplete: 'Kelebekler şimdiden bahçemize geri dönmeye başladı!',
       starCost: 1,
-      mapX: 0.24,
-      mapY: 0.62,
+      mapX: 0.25,
+      mapY: 0.60,
       styles: [
         GardenStyleOption(name: 'Kırmızı Güller', primaryHex: 0xFFFB7185, accentHex: 0xFFFECDD3),
         GardenStyleOption(name: 'Lavanta', primaryHex: 0xFFA78BFA, accentHex: 0xFFDDD6FE),
@@ -36,9 +37,9 @@ abstract final class LevelCatalog {
       title: 'Dinlenme Bankı Yerleştir',
       storyIntro: 'Misafirlerimizin bahçeyi izleyebileceği şık bir bank koyalım.',
       storyComplete: 'Akşam çayları için mükemmel bir köşe oldu!',
-      starCost: 2,
-      mapX: 0.77,
-      mapY: 0.61,
+      starCost: 1,
+      mapX: 0.76,
+      mapY: 0.58,
       styles: [
         GardenStyleOption(name: 'Ceviz Ahşap', primaryHex: 0xFFB45309, accentHex: 0xFF78350F),
         GardenStyleOption(name: 'Beyaz Ferforje', primaryHex: 0xFFF8FAFC, accentHex: 0xFF64748B),
@@ -46,27 +47,13 @@ abstract final class LevelCatalog {
       ],
     ),
     GardenTask(
-      id: 'lanterns',
-      title: 'Yol Fenerlerini Yenile',
-      storyIntro: 'Taş yürüyüş yolunu sıcak parıltılı fenerlerle aydınlatalım.',
-      storyComplete: 'Akşamları malikâne bahçesi artık bir masal diyarı gibi parlayacak!',
-      starCost: 2,
-      mapX: 0.38,
-      mapY: 0.74,
-      styles: [
-        GardenStyleOption(name: 'Antik Altın', primaryHex: 0xFFFDE68A, accentHex: 0xFFF59E0B),
-        GardenStyleOption(name: 'Gül Feneri', primaryHex: 0xFFFBCFE8, accentHex: 0xFFEC4899),
-        GardenStyleOption(name: 'Kristal Mavi', primaryHex: 0xFFBAE6FD, accentHex: 0xFF0284C7),
-      ],
-    ),
-    GardenTask(
       id: 'gazebo',
       title: 'Üst Teras Çardağını Kur',
-      storyIntro: 'Son büyük adım: terastaki büyük çardağı yeniden inşa edelim!',
-      storyComplete: 'Tebrikler! Malikâne bahçesi eski ihtişamına kavuştu!',
-      starCost: 3,
-      mapX: 0.73,
-      mapY: 0.30,
+      storyIntro: 'Gün 1 finali: terastaki büyük çardağı yeniden inşa edelim!',
+      storyComplete: 'Tebrikler! Gün 1 tamamlandı ve malikâne bahçesi parlıyor!',
+      starCost: 2,
+      mapX: 0.74,
+      mapY: 0.31,
       styles: [
         GardenStyleOption(name: 'Krem Klasik', primaryHex: 0xFFFEF3C7, accentHex: 0xFFD97706),
         GardenStyleOption(name: 'Sarmaşıklı', primaryHex: 0xFFBBF7D0, accentHex: 0xFF16A34A),
@@ -81,118 +68,166 @@ abstract final class LevelCatalog {
         return LevelDefinition(
           levelNumber: 1,
           rows: 7,
-          cols: 7,
-          moves: 18,
-          holes: {
-            const GridPos(0, 0),
-            const GridPos(0, 6),
-            const GridPos(6, 0),
-            const GridPos(6, 6),
+          cols: 8,
+          moves: 16,
+          holes: const {
+            GridPos(0, 0), GridPos(0, 1), GridPos(0, 6), GridPos(0, 7),
+            GridPos(6, 0), GridPos(6, 1), GridPos(6, 6), GridPos(6, 7),
           },
           goals: [
-            LevelGoal(pieceType: PieceType.apple, target: 12),
-            LevelGoal(pieceType: PieceType.flower, target: 12),
+            LevelGoal(pieceType: PieceType.apple, target: 8),
+            LevelGoal(pieceType: PieceType.flower, target: 8),
           ],
-          tip: "4'lü eşleştirme Havai Fişek, 5'li veya T/L Bomba üretir!",
+          tip: "Elma ve Çiçekleri 3'lü eşleştirerek başla!",
         );
       case 2:
         return LevelDefinition(
           levelNumber: 2,
           rows: 7,
-          cols: 7,
-          moves: 20,
-          crates: {
-            const GridPos(2, 2): 1,
-            const GridPos(2, 3): 1,
-            const GridPos(2, 4): 1,
-            const GridPos(3, 2): 1,
-            const GridPos(3, 3): 1,
-            const GridPos(3, 4): 1,
-            const GridPos(4, 2): 1,
-            const GridPos(4, 3): 1,
-            const GridPos(4, 4): 1,
+          cols: 8,
+          moves: 18,
+          holes: const {
+            GridPos(0, 0), GridPos(0, 7), GridPos(6, 0), GridPos(6, 7),
           },
           goals: [
-            LevelGoal(pieceType: PieceType.crate, target: 9),
-            LevelGoal(pieceType: PieceType.drop, target: 14),
+            LevelGoal(pieceType: PieceType.pear, target: 12),
+            LevelGoal(pieceType: PieceType.drop, target: 12),
           ],
-          tip: 'Ahşap kasaların yanında eşleştirme yaparak onları kır!',
+          tip: "4'lü eşleştirme Havai Fişek, 5'li Bomba, 6'lı Dinamit üretir!",
         );
       case 3:
         return LevelDefinition(
           levelNumber: 3,
           rows: 7,
-          cols: 7,
-          moves: 22,
-          holes: {
-            const GridPos(0, 0),
-            const GridPos(0, 1),
-            const GridPos(0, 5),
-            const GridPos(0, 6),
-            const GridPos(6, 0),
-            const GridPos(6, 1),
-            const GridPos(6, 5),
-            const GridPos(6, 6),
-          },
-          initialGrass: {
-            const GridPos(3, 2),
-            const GridPos(3, 3),
-            const GridPos(3, 4),
+          cols: 8,
+          moves: 20,
+          crates: const {
+            GridPos(2, 2): 1, GridPos(2, 3): 1, GridPos(2, 4): 1, GridPos(2, 5): 1,
+            GridPos(3, 2): 1, GridPos(3, 3): 1, GridPos(3, 4): 1, GridPos(3, 5): 1,
           },
           goals: [
-            LevelGoal(isGrassGoal: true, target: 24),
+            LevelGoal(pieceType: PieceType.crate, target: 8),
+            LevelGoal(pieceType: PieceType.apple, target: 10),
           ],
-          tip: 'Yeşil çimen üzerindeki taşları eşleştirerek çimeni tüm bahçeye yay!',
+          tip: 'Ahşap kasaların yanında eşleştirme yapıp onları kır!',
         );
       case 4:
         return LevelDefinition(
           levelNumber: 4,
           rows: 7,
-          cols: 7,
-          moves: 22,
-          crates: {
-            const GridPos(1, 1): 2,
-            const GridPos(1, 5): 2,
-            const GridPos(3, 3): 2,
-            const GridPos(5, 1): 2,
-            const GridPos(5, 5): 2,
-            const GridPos(2, 3): 1,
-            const GridPos(4, 3): 1,
+          cols: 8,
+          moves: 20,
+          holes: const {
+            GridPos(3, 0), GridPos(3, 7), GridPos(0, 3), GridPos(0, 4),
+            GridPos(6, 3), GridPos(6, 4),
           },
           goals: [
-            LevelGoal(pieceType: PieceType.crate, target: 7),
-            LevelGoal(pieceType: PieceType.pear, target: 16),
             LevelGoal(pieceType: PieceType.leaf, target: 14),
+            LevelGoal(pieceType: PieceType.flower, target: 14),
           ],
-          tip: 'Çift katlı sağlam kasalar 2 vuruşta kırılır — Bomba çok etkilidir!',
+          tip: 'Güç taşları patladıkça soldaki Gökkuşağı Küresi dolar!',
+        );
+      case 5:
+        return LevelDefinition(
+          levelNumber: 5,
+          rows: 7,
+          cols: 8,
+          moves: 20,
+          holes: const {
+            GridPos(0, 0), GridPos(0, 7), GridPos(6, 0), GridPos(6, 7),
+          },
+          iceCells: const {
+            GridPos(2, 2), GridPos(2, 3), GridPos(2, 4), GridPos(2, 5),
+            GridPos(3, 2), GridPos(3, 3), GridPos(3, 4), GridPos(3, 5),
+            GridPos(4, 3), GridPos(4, 4),
+          },
+          goals: [
+            LevelGoal(kind: GoalKind.ice, target: 10),
+          ],
+          tip: 'Buzlu taşları eşleştirerek buzları parçala!',
+        );
+      case 6:
+        return LevelDefinition(
+          levelNumber: 6,
+          rows: 7,
+          cols: 8,
+          moves: 22,
+          gnomeCells: const {
+            GridPos(2, 2), GridPos(3, 5), GridPos(4, 3),
+          },
+          goals: [
+            LevelGoal(kind: GoalKind.gnome, target: 3),
+          ],
+          tip: 'Çimenleri temizleyip altlarında saklı 3 Cüce Heykelini bul!',
+        );
+      case 7:
+        return LevelDefinition(
+          levelNumber: 7,
+          rows: 7,
+          cols: 8,
+          moves: 22,
+          holes: const {GridPos(0, 0), GridPos(0, 7)},
+          crates: const {GridPos(4, 2): 1, GridPos(4, 5): 1},
+          lemonadeCells: const {GridPos(0, 2), GridPos(0, 5)},
+          goals: [
+            LevelGoal(pieceType: PieceType.lemonade, target: 2),
+          ],
+          tip: 'Limonata bardaklarını en alttaki altın oklara indir!',
+        );
+      case 8:
+        return LevelDefinition(
+          levelNumber: 8,
+          rows: 7,
+          cols: 8,
+          moves: 23,
+          crates: const {
+            GridPos(2, 3): 2, GridPos(2, 4): 2, GridPos(4, 3): 2, GridPos(4, 4): 2,
+          },
+          iceCells: const {
+            GridPos(3, 2), GridPos(3, 3), GridPos(3, 4), GridPos(3, 5),
+          },
+          goals: [
+            LevelGoal(pieceType: PieceType.crate, target: 4),
+            LevelGoal(kind: GoalKind.ice, target: 4),
+          ],
+          tip: 'Buzları ve çift katlı sağlam kasaları temizle!',
+        );
+      case 9:
+        return LevelDefinition(
+          levelNumber: 9,
+          rows: 7,
+          cols: 8,
+          moves: 24,
+          gnomeCells: const {GridPos(3, 1), GridPos(4, 6)},
+          lemonadeCells: const {GridPos(0, 3), GridPos(0, 4)},
+          goals: [
+            LevelGoal(kind: GoalKind.gnome, target: 2),
+            LevelGoal(pieceType: PieceType.lemonade, target: 2),
+          ],
+          tip: 'Hem Cüceleri bul hem Limonata bardaklarını aşağı indir!',
         );
       default:
-        // Endless procedural scaling for levels 5+
-        final crateCount = (6 + (levelNumber % 6)).clamp(6, 12);
-        final crates = <GridPos, int>{};
-        for (int i = 0; i < crateCount; i++) {
-          final r = 1 + (i * 2 + levelNumber) % 5;
-          final c = 1 + (i * 3 + levelNumber) % 5;
-          crates[GridPos(r, c)] = (i % 3 == 0) ? 2 : 1;
-        }
         return LevelDefinition(
           levelNumber: levelNumber,
           rows: 7,
-          cols: 7,
-          moves: (21 + (levelNumber % 4)).clamp(19, 25),
-          crates: crates,
+          cols: 8,
+          moves: 25,
+          holes: const {
+            GridPos(0, 0), GridPos(0, 7), GridPos(6, 0), GridPos(6, 7),
+          },
+          crates: const {
+            GridPos(3, 2): 2, GridPos(3, 5): 2, GridPos(4, 3): 1, GridPos(4, 4): 1,
+          },
+          iceCells: const {
+            GridPos(2, 2), GridPos(2, 3), GridPos(2, 4), GridPos(2, 5),
+          },
+          lemonadeCells: const {GridPos(0, 3), GridPos(0, 4)},
           goals: [
-            LevelGoal(pieceType: PieceType.crate, target: crates.length),
-            LevelGoal(
-              pieceType: PieceType.values[levelNumber % 5],
-              target: 14 + (levelNumber % 8),
-            ),
-            LevelGoal(
-              pieceType: PieceType.values[(levelNumber + 2) % 5],
-              target: 12 + (levelNumber % 6),
-            ),
+            LevelGoal(pieceType: PieceType.crate, target: 4),
+            LevelGoal(kind: GoalKind.ice, target: 4),
+            LevelGoal(pieceType: PieceType.lemonade, target: 2),
           ],
-          tip: 'İki güç taşını yan yana değiştirerek dev kombo patlaması yap!',
+          tip: 'Final Seviyesi: Kasalar, Buzlar ve Limonata!',
         );
     }
   }

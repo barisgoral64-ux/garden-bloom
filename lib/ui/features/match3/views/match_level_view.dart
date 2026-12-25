@@ -28,7 +28,9 @@ class MatchLevelView extends StatefulWidget {
 class _MatchLevelViewState extends State<MatchLevelView> {
   late GardenMatchEngine _engine;
   late GardenMatchGame _game;
-  bool _shovelArmed = false;
+  BoosterType? _activeBooster;
+  int _rakesLeft = 2;
+  int _glovesLeft = 2;
   bool _winHandled = false;
   int _earnedCoins = 0;
   bool _coinsDoubled = false;
@@ -43,9 +45,15 @@ class _MatchLevelViewState extends State<MatchLevelView> {
     _game = GardenMatchGame(
       engine: _engine,
       onStateChanged: _handleBoardChanged,
-      onShovelConsumed: () async {
-        await _vm.consumeShovel();
-        if (mounted) setState(() => _shovelArmed = false);
+      onBoosterConsumed: (booster) async {
+        if (booster == BoosterType.shovel) {
+          await _vm.consumeShovel();
+        } else if (booster == BoosterType.rake && _rakesLeft > 0) {
+          _rakesLeft--;
+        } else if (booster == BoosterType.glove && _glovesLeft > 0) {
+          _glovesLeft--;
+        }
+        if (mounted) setState(() => _activeBooster = null);
       },
     );
   }
@@ -226,16 +234,20 @@ class _MatchLevelViewState extends State<MatchLevelView> {
   }
 
   Widget _buildGoalTile(LevelGoal goal) {
-    final dotColor = goal.isGrassGoal
-        ? GardenTheme.leafLight
-        : switch (goal.pieceType!) {
-            PieceType.apple => GardenTheme.berry,
-            PieceType.pear => GardenTheme.gold,
-            PieceType.drop => GardenTheme.sky,
-            PieceType.flower => GardenTheme.blossom,
-            PieceType.leaf => GardenTheme.emerald,
-            PieceType.crate => const Color(0xFFD97706),
-          };
+    final dotColor = switch (goal.kind) {
+      GoalKind.grass => GardenTheme.leafLight,
+      GoalKind.ice => const Color(0xFF7DD3FC),
+      GoalKind.gnome => const Color(0xFFEF4444),
+      GoalKind.piece => switch (goal.pieceType!) {
+          PieceType.apple => GardenTheme.berry,
+          PieceType.pear => GardenTheme.gold,
+          PieceType.drop => GardenTheme.sky,
+          PieceType.flower => GardenTheme.blossom,
+          PieceType.leaf => GardenTheme.emerald,
+          PieceType.crate => const Color(0xFFD97706),
+          PieceType.lemonade => const Color(0xFFFDE047),
+        },
+    };
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -265,6 +277,13 @@ class _MatchLevelViewState extends State<MatchLevelView> {
     );
   }
 
+  void _toggleBooster(BoosterType type) {
+    setState(() {
+      _activeBooster = _activeBooster == type ? null : type;
+      _game.setActiveBooster(_activeBooster);
+    });
+  }
+
   Widget _buildRightBoosterColumn() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 14, 8, 14),
@@ -275,21 +294,23 @@ class _MatchLevelViewState extends State<MatchLevelView> {
             children: [
               _CircleBooster(
                 icon: Icons.hardware_rounded,
-                badge: _shovelArmed ? '!' : '${_vm.shovels}',
-                active: _shovelArmed,
-                onTap: _vm.shovels > 0
-                    ? () {
-                        setState(() {
-                          _shovelArmed = !_shovelArmed;
-                          _game.setShovelArmed(_shovelArmed);
-                        });
-                      }
-                    : null,
+                badge: _activeBooster == BoosterType.shovel ? '!' : '${_vm.shovels}',
+                active: _activeBooster == BoosterType.shovel,
+                onTap: _vm.shovels > 0 ? () => _toggleBooster(BoosterType.shovel) : null,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               _CircleBooster(
-                icon: Icons.refresh_rounded,
-                onTap: _game.shuffleBoard,
+                icon: Icons.grid_goldenratio_rounded,
+                badge: _activeBooster == BoosterType.rake ? '!' : '$_rakesLeft',
+                active: _activeBooster == BoosterType.rake,
+                onTap: _rakesLeft > 0 ? () => _toggleBooster(BoosterType.rake) : null,
+              ),
+              const SizedBox(height: 10),
+              _CircleBooster(
+                icon: Icons.back_hand_rounded,
+                badge: _activeBooster == BoosterType.glove ? '!' : '$_glovesLeft',
+                active: _activeBooster == BoosterType.glove,
+                onTap: _glovesLeft > 0 ? () => _toggleBooster(BoosterType.glove) : null,
               ),
             ],
           ),

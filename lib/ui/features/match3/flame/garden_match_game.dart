@@ -15,12 +15,12 @@ class GardenMatchGame extends FlameGame {
   GardenMatchGame({
     required this.engine,
     required this.onStateChanged,
-    required this.onShovelConsumed,
+    required this.onBoosterConsumed,
   });
 
   final GardenMatchEngine engine;
   final VoidCallback onStateChanged;
-  final Future<void> Function() onShovelConsumed;
+  final Future<void> Function(BoosterType booster) onBoosterConsumed;
 
   late final GardenBoardComponent board;
 
@@ -33,7 +33,7 @@ class GardenMatchGame extends FlameGame {
     board = GardenBoardComponent(
       engine: engine,
       onStateChanged: onStateChanged,
-      onShovelConsumed: onShovelConsumed,
+      onBoosterConsumed: onBoosterConsumed,
     );
     add(board);
     _layout(size);
@@ -50,8 +50,8 @@ class GardenMatchGame extends FlameGame {
     board.resizeBoard(side, Vector2(viewport.x / 2, viewport.y / 2));
   }
 
-  void setShovelArmed(bool armed) {
-    if (isLoaded) board.shovelArmed = armed;
+  void setActiveBooster(BoosterType? booster) {
+    if (isLoaded) board.activeBooster = booster;
   }
 
   void shuffleBoard() {
@@ -142,12 +142,12 @@ class GardenBoardComponent extends PositionComponent
   GardenBoardComponent({
     required this.engine,
     required this.onStateChanged,
-    required this.onShovelConsumed,
+    required this.onBoosterConsumed,
   }) : super(anchor: Anchor.center);
 
   final GardenMatchEngine engine;
   final VoidCallback onStateChanged;
-  final Future<void> Function() onShovelConsumed;
+  final Future<void> Function(BoosterType booster) onBoosterConsumed;
 
   final Map<int, _PieceVis> _vis = {};
   final List<_Spark> _sparks = [];
@@ -161,7 +161,7 @@ class GardenBoardComponent extends PositionComponent
   double _shakeTime = 0.0;
   double _shakeMag = 0.0;
   bool _isBusy = false;
-  bool shovelArmed = false;
+  BoosterType? activeBooster;
 
   GridPos? _selected;
   GridPos? _dragStartCell;
@@ -221,13 +221,19 @@ class GardenBoardComponent extends PositionComponent
     final hit = _localToCell(event.localPosition);
     if (hit == null) return;
 
-    if (shovelArmed) {
+    if (activeBooster == BoosterType.shovel) {
       _runShovel(hit);
+      return;
+    }
+    if (activeBooster == BoosterType.rake) {
+      _runRake(hit);
       return;
     }
 
     final piece = engine.pieceAtPos(hit);
-    if (piece == null || piece.isObstacle) return;
+    if (piece == null || piece.isObstacle || engine.hasIce(hit.row, hit.col)) {
+      return;
+    }
 
     if (_selected == null) {
       _selected = hit;
@@ -237,7 +243,7 @@ class GardenBoardComponent extends PositionComponent
     } else if (_selected!.isAdjacentTo(hit)) {
       final first = _selected!;
       _selected = null;
-      _runSwap(first, hit);
+      _runSwap(first, hit, freeGlove: activeBooster == BoosterType.glove);
     } else {
       _selected = hit;
       HapticFeedback.selectionClick();
@@ -247,7 +253,13 @@ class GardenBoardComponent extends PositionComponent
   @override
   void onDragStart(DragStartEvent event) {
     super.onDragStart(event);
-    if (_isBusy || shovelArmed || engine.isWon || engine.isLost) return;
+    if (_isBusy ||
+        activeBooster == BoosterType.shovel ||
+        activeBooster == BoosterType.rake ||
+        engine.isWon ||
+        engine.isLost) {
+      return;
+    }
     _dragOrigin = event.localPosition.clone();
     _dragStartCell = _localToCell(event.localPosition);
     _dragSwapped = false;
@@ -272,7 +284,11 @@ class GardenBoardComponent extends PositionComponent
 
     _dragSwapped = true;
     _selected = null;
-    _runSwap(_dragStartCell!, GridPos(nr, nc));
+    _runSwap(
+      _dragStartCell!,
+      GridPos(nr, nc),
+      freeGlove: activeBooster == BoosterType.glove,
+    );
   }
 
   @override
@@ -290,8 +306,8 @@ class GardenBoardComponent extends PositionComponent
 
   Future<void> _runShovel(GridPos pos) async {
     _isBusy = true;
-    shovelArmed = false;
-    await onShovelConsumed();
+    activeBooster = null;
+    await onBoosterConsumed(BoosterType.shovel);
     HapticFeedback.mediumImpact();
 
     final res = engine.useShovel(pos);
@@ -302,10 +318,32 @@ class GardenBoardComponent extends PositionComponent
     _isBusy = false;
   }
 
-  Future<void> _runSwap(GridPos a, GridPos b) async {
+  Future<void> _runRake(GridPos pos) async {
+    _isBusy = true;
+    activeBooster = null;
+    await onBoosterConsumed(BoosterType.rake);
+    HapticFeedback.heavyImpact();
+    _shake(9, 0.28);
+
+    final res = engine.useRake(pos);
+    _emitJuice(res);
+    onStateChanged();
+    await Future<void>.delayed(const Duration(milliseconds: 170));
+    await _gravityLoop(startCombo: 2);
+    _isBusy = false;
+  }
+
+  Future<void> _runSwap(GridPos a, GridPos b, {bool freeGlove = false}) async {
     final pa = engine.pieceAtPos(a);
     final pb = engine.pieceAtPos(b);
-    if (pa == null || pb == null || pa.isObstacle || pb.isObstacle) return;
+    if (pa == null ||
+        pb == null ||
+        pa.isObstacle ||
+        pb.isObstacle ||
+        engine.hasIce(a.row, a.col) ||
+        engine.hasIce(b.row, b.col)) {
+      return;
+    }
 
     _isBusy = true;
     final ca = _center(a.row, a.col);
@@ -314,7 +352,7 @@ class GardenBoardComponent extends PositionComponent
     _vis[pb.id]?.moveTo(ca.dx, ca.dy, duration: 0.14);
     await Future<void>.delayed(const Duration(milliseconds: 145));
 
-    if (!engine.canSwap(a, b)) {
+    if (!engine.canSwap(a, b, freeGlove: freeGlove)) {
       HapticFeedback.lightImpact();
       _vis[pa.id]?.moveTo(ca.dx, ca.dy, duration: 0.13);
       _vis[pb.id]?.moveTo(cb.dx, cb.dy, duration: 0.13);
@@ -323,8 +361,13 @@ class GardenBoardComponent extends PositionComponent
       return;
     }
 
+    if (freeGlove) {
+      activeBooster = null;
+      await onBoosterConsumed(BoosterType.glove);
+    }
+
     HapticFeedback.mediumImpact();
-    final wave1 = engine.performSwap(a, b);
+    final wave1 = engine.performSwap(a, b, freeGlove: freeGlove);
     _emitJuice(wave1);
     onStateChanged();
     await Future<void>.delayed(const Duration(milliseconds: 165));
@@ -344,6 +387,13 @@ class GardenBoardComponent extends PositionComponent
     await _animateGravity();
     int combo = startCombo;
     while (true) {
+      final collected = engine.collectBottomLemonades();
+      if (collected.isNotEmpty) {
+        onStateChanged();
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        await _animateGravity();
+        continue;
+      }
       final wave = engine.resolveBoardMatches(comboStep: combo);
       if (!wave.hadAction) break;
       _emitJuice(wave);
@@ -526,30 +576,39 @@ class GardenBoardComponent extends PositionComponent
       }
     }
 
-    // Cream stone tiles & lush green grass tiles
+    // Cream stone tiles & lush gnome-hiding grass tiles
     for (int r = 0; r < engine.rows; r++) {
       for (int c = 0; c < engine.cols; c++) {
         if (!engine.isActiveCell(r, c)) continue;
         final rect = Rect.fromLTWH(c * _cell + 1.5, r * _cell + 1.5, _cell - 3, _cell - 3);
-        final isGrass = engine.hasGrass(r, c);
-        final fill = isGrass
-            ? ((r + c).isEven ? const Color(0xFF6CE87F) : const Color(0xFF4DD666))
+        final covered = engine.hasGnomeCover(r, c);
+        final fill = covered
+            ? ((r + c).isEven ? const Color(0xFF57C84D) : const Color(0xFF43B33A))
             : ((r + c).isEven ? const Color(0xFFF7EEDB) : const Color(0xFFE9DCBE));
         canvas.drawRRect(
           RRect.fromRectAndRadius(rect, const Radius.circular(7)),
           Paint()..color = fill,
         );
+        if (covered && engine.hasHiddenGnome(r, c)) {
+          final ctr = _center(r, c);
+          final hat = Path()
+            ..moveTo(ctr.dx, ctr.dy - 9)
+            ..lineTo(ctr.dx + 8, ctr.dy + 4)
+            ..lineTo(ctr.dx - 8, ctr.dy + 4)
+            ..close();
+          canvas.drawPath(hat, Paint()..color = const Color(0xAAEF4444));
+        }
       }
     }
 
-    // Pieces
+    // Pieces + Ice overlay
     for (int r = 0; r < engine.rows; r++) {
       for (int c = 0; c < engine.cols; c++) {
         final p = engine.pieceAt(r, c);
         if (p == null) continue;
         final v = _vis[p.id];
         if (v == null) continue;
-        _drawPiece(canvas, p, v, _selected == GridPos(r, c));
+        _drawPiece(canvas, p, v, _selected == GridPos(r, c), engine.hasIce(r, c));
       }
     }
 
@@ -610,6 +669,21 @@ class GardenBoardComponent extends PositionComponent
       tp.paint(canvas, Offset(co.x - tp.width / 2, co.y - tp.height / 2));
     }
 
+    if (frozen) {
+      final iceRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: _cell * 0.88, height: _cell * 0.88),
+        const Radius.circular(7),
+      );
+      canvas.drawRRect(iceRect, Paint()..color = const Color(0x85BAE6FD));
+      canvas.drawRRect(
+        iceRect,
+        Paint()
+          ..color = const Color(0xFFE0F2FE)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2,
+      );
+    }
+
     canvas.restore();
   }
 
@@ -620,9 +694,16 @@ class GardenBoardComponent extends PositionComponent
         PieceType.flower => const Color(0xFFF472B6),
         PieceType.leaf => const Color(0xFF22C55E),
         PieceType.crate => const Color(0xFFD97706),
+        PieceType.lemonade => const Color(0xFFFDE047),
       };
 
-  void _drawPiece(Canvas canvas, GardenPiece piece, _PieceVis v, bool selected) {
+  void _drawPiece(
+    Canvas canvas,
+    GardenPiece piece,
+    _PieceVis v,
+    bool selected,
+    bool frozen,
+  ) {
     final r = _cell * 0.37 * v.scale;
     canvas.save();
     canvas.translate(v.x, v.y);
@@ -688,6 +769,26 @@ class GardenBoardComponent extends PositionComponent
         Paint()..color = const Color(0xFFFDE047),
       );
       canvas.drawCircle(Offset(4, -r * 1.08), 3.6, Paint()..color = const Color(0xFFFEF9C3));
+      canvas.restore();
+      return;
+    }
+
+    if (piece.powerUp == PowerUpType.dynamite) {
+      canvas.rotate(-0.2);
+      for (final dx in [-5.0, 0.0, 5.0]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(dx, 0), width: 7, height: r * 1.75),
+            const Radius.circular(3),
+          ),
+          Paint()..color = const Color(0xFFDC2626),
+        );
+      }
+      canvas.drawRect(
+        const Rect.fromLTWH(-10, -3, 20, 6),
+        Paint()..color = const Color(0xFFFEF3C7),
+      );
+      canvas.drawCircle(Offset(2, -r * 1.12), 4.4, Paint()..color = const Color(0xFFFEF9C3));
       canvas.restore();
       return;
     }
@@ -821,6 +922,29 @@ class GardenBoardComponent extends PositionComponent
               colors: [Color(0xFFFEF9C3), Color(0xFFFACC15), Color(0xFFB45309)],
             ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 0.38)),
         );
+      case PieceType.lemonade:
+        canvas.drawLine(
+          Offset(4, -r * 0.2),
+          Offset(r * 0.52, -r * 1.05),
+          Paint()
+            ..color = const Color(0xFFEF4444)
+            ..strokeWidth = 3
+            ..strokeCap = StrokeCap.round,
+        );
+        final cup = Path()
+          ..moveTo(-r * 0.62, -r * 0.55)
+          ..lineTo(r * 0.62, -r * 0.55)
+          ..lineTo(r * 0.44, r * 0.85)
+          ..lineTo(-r * 0.44, r * 0.85)
+          ..close();
+        canvas.drawPath(cup, Paint()..color = const Color(0xFFFEF08A));
+        canvas.drawPath(
+          cup,
+          Paint()
+            ..color = const Color(0xFF0284C7)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2,
+        );
       case PieceType.leaf:
         final p = Path()
           ..moveTo(-r * 0.78, r * 0.64)
@@ -842,6 +966,21 @@ class GardenBoardComponent extends PositionComponent
             ..strokeWidth = 1.8
             ..strokeCap = StrokeCap.round,
         );
+    }
+
+    if (frozen) {
+      final iceRect = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: _cell * 0.88, height: _cell * 0.88),
+        const Radius.circular(7),
+      );
+      canvas.drawRRect(iceRect, Paint()..color = const Color(0x85BAE6FD));
+      canvas.drawRRect(
+        iceRect,
+        Paint()
+          ..color = const Color(0xFFE0F2FE)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2,
+      );
     }
 
     canvas.restore();

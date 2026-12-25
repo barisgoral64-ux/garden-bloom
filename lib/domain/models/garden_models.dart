@@ -7,13 +7,21 @@ enum PieceType {
   flower,
   leaf,
   crate,
+  lemonade,
 }
 
 enum PowerUpType {
   none,
   firecracker,
   bomb,
+  dynamite,
   rainbowBlast,
+}
+
+enum BoosterType {
+  shovel,
+  rake,
+  glove,
 }
 
 @immutable
@@ -51,11 +59,11 @@ class GardenPiece {
   final int id;
   final PieceType type;
   final PowerUpType powerUp;
-
-  /// Used when [type] == [PieceType.crate] (1 = wood box, 2 = reinforced box).
   final int crateHp;
 
   bool get isObstacle => type == PieceType.crate;
+  bool get isLemonade => type == PieceType.lemonade;
+  bool get isMatchable => !isObstacle && !isLemonade;
   bool get isPowerUp => powerUp != PowerUpType.none;
 
   GardenPiece copyWith({
@@ -73,24 +81,31 @@ class GardenPiece {
   }
 }
 
+enum GoalKind {
+  piece,
+  grass,
+  ice,
+  gnome,
+}
+
 class LevelGoal {
   LevelGoal({
+    this.kind = GoalKind.piece,
     this.pieceType,
-    this.isGrassGoal = false,
     required this.target,
     int? remaining,
   }) : remaining = remaining ?? target;
 
+  final GoalKind kind;
   final PieceType? pieceType;
-  final bool isGrassGoal;
   final int target;
   int remaining;
 
   bool get isComplete => remaining <= 0;
 
   LevelGoal clone() => LevelGoal(
+        kind: kind,
         pieceType: pieceType,
-        isGrassGoal: isGrassGoal,
         target: target,
         remaining: remaining,
       );
@@ -105,6 +120,9 @@ class LevelDefinition {
     required this.goals,
     this.holes = const {},
     this.crates = const {},
+    this.iceCells = const {},
+    this.gnomeCells = const {},
+    this.lemonadeCells = const {},
     this.initialGrass = const {},
     this.tip,
   });
@@ -115,9 +133,10 @@ class LevelDefinition {
   final int moves;
   final List<LevelGoal> goals;
   final Set<GridPos> holes;
-
-  /// Map of crate coordinates to HP (1 or 2).
   final Map<GridPos, int> crates;
+  final Set<GridPos> iceCells;
+  final Set<GridPos> gnomeCells;
+  final Set<GridPos> lemonadeCells;
   final Set<GridPos> initialGrass;
   final String? tip;
 }
@@ -151,8 +170,6 @@ class GardenTask {
   final String storyIntro;
   final String storyComplete;
   final int starCost;
-
-  /// Normalized coordinates (0.0 to 1.0) on the isometric garden illustration.
   final double mapX;
   final double mapY;
   final List<GardenStyleOption> styles;
