@@ -9,7 +9,8 @@ import 'package:flutter/services.dart';
 import '../../../../domain/logic/garden_match_engine.dart';
 import '../../../../domain/models/garden_models.dart';
 
-/// FlameGame hosting the Gardenscapes-style Match-3 board.
+/// FlameGame hosting the Gardenscapes-style Match-3 board with 3D shaded gems,
+/// squish-and-bounce landings, shockwaves, wood splinters, lightning beams, and screen shake.
 class GardenMatchGame extends FlameGame {
   GardenMatchGame({
     required this.engine,
@@ -45,7 +46,7 @@ class GardenMatchGame extends FlameGame {
   }
 
   void _layout(Vector2 viewport) {
-    final side = min(viewport.x - 16, viewport.y - 16).clamp(240.0, 520.0);
+    final side = min(viewport.x - 8, viewport.y - 12).clamp(210.0, 520.0);
     board.resizeBoard(side, Vector2(viewport.x / 2, viewport.y / 2));
   }
 
@@ -53,61 +54,86 @@ class GardenMatchGame extends FlameGame {
     if (isLoaded) board.shovelArmed = armed;
   }
 
-  void refreshAfterExtraMoves() {
-    onStateChanged();
+  void shuffleBoard() {
+    if (isLoaded) board.shuffleWithAnimation();
   }
+
+  void refreshAfterExtraMoves() => onStateChanged();
 }
 
-class _BurstParticle {
-  _BurstParticle({
+class _Spark {
+  _Spark({
     required this.x,
     required this.y,
     required this.vx,
     required this.vy,
     required this.color,
+    required this.radius,
   });
-  double x;
-  double y;
-  double vx;
-  double vy;
+  double x, y, vx, vy;
   final Color color;
-  double elapsed = 0;
-  static const double duration = 0.45;
+  final double radius;
+  double t = 0;
+  static const double dur = 0.46;
 }
 
-class _FloatingCallout {
-  _FloatingCallout({required this.x, required this.y, required this.text});
+class _ShockRing {
+  _ShockRing({
+    required this.x,
+    required this.y,
+    required this.maxR,
+    required this.color,
+  });
+  final double x, y, maxR;
+  final Color color;
+  double t = 0;
+  static const double dur = 0.34;
+}
+
+class _WoodSplinter {
+  _WoodSplinter({
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    required this.rot,
+    required this.vr,
+  });
+  double x, y, vx, vy, rot;
+  final double vr;
+  double t = 0;
+  static const double dur = 0.5;
+}
+
+class _Callout {
+  _Callout({required this.x, required this.y, required this.text});
   final double x;
   double y;
   final String text;
-  double elapsed = 0;
-  static const double duration = 0.8;
+  double t = 0;
+  static const double dur = 0.88;
 }
 
-class _PieceVisual {
-  _PieceVisual({required this.x, required this.y})
+class _PieceVis {
+  _PieceVis({required this.x, required this.y})
       : sx = x,
         sy = y,
         tx = x,
         ty = y;
-
-  double x;
-  double y;
-  double sx;
-  double sy;
-  double tx;
-  double ty;
+  double x, y, sx, sy, tx, ty;
   double t = 1.0;
   double dur = 0.14;
-  double scale = 0.4;
+  double scale = 0.35;
+  double squish = 0.0;
 
-  void moveTo(double nx, double ny, {double duration = 0.14}) {
+  void moveTo(double nx, double ny, {double duration = 0.14, bool bounce = false}) {
     sx = x;
     sy = y;
     tx = nx;
     ty = ny;
     t = 0.0;
     dur = duration;
+    if (bounce) squish = 1.0;
   }
 }
 
@@ -123,12 +149,17 @@ class GardenBoardComponent extends PositionComponent
   final VoidCallback onStateChanged;
   final Future<void> Function() onShovelConsumed;
 
-  final Map<int, _PieceVisual> _visuals = {};
-  final List<_BurstParticle> _particles = [];
-  final List<_FloatingCallout> _callouts = [];
+  final Map<int, _PieceVis> _vis = {};
+  final List<_Spark> _sparks = [];
+  final List<_ShockRing> _rings = [];
+  final List<_WoodSplinter> _splinters = [];
+  final List<_Callout> _callouts = [];
+  final Random _rng = Random();
 
-  double _cell = 46.0;
+  double _cell = 42.0;
   double _clock = 0.0;
+  double _shakeTime = 0.0;
+  double _shakeMag = 0.0;
   bool _isBusy = false;
   bool shovelArmed = false;
 
@@ -140,36 +171,48 @@ class GardenBoardComponent extends PositionComponent
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    _syncVisualsSnap();
+    _syncSnap();
   }
 
   void resizeBoard(double side, Vector2 center) {
     size = Vector2.all(side);
     position = center;
     _cell = side / max(engine.rows, engine.cols);
-    _syncVisualsSnap();
+    _syncSnap();
   }
 
-  Offset _cellCenter(int r, int c) =>
-      Offset((c + 0.5) * _cell, (r + 0.5) * _cell);
+  Offset _center(int r, int c) => Offset((c + 0.5) * _cell, (r + 0.5) * _cell);
 
-  void _syncVisualsSnap() {
-    _visuals.clear();
+  void _syncSnap() {
+    _vis.clear();
     for (int r = 0; r < engine.rows; r++) {
       for (int c = 0; c < engine.cols; c++) {
         final p = engine.pieceAt(r, c);
         if (p == null) continue;
-        final ctr = _cellCenter(r, c);
-        _visuals[p.id] = _PieceVisual(x: ctr.dx, y: ctr.dy)..scale = 1.0;
+        final ctr = _center(r, c);
+        _vis[p.id] = _PieceVis(x: ctr.dx, y: ctr.dy)..scale = 1.0;
       }
     }
+  }
+
+  void shuffleWithAnimation() {
+    if (_isBusy) return;
+    engine.shuffleMovablePieces();
+    for (int r = 0; r < engine.rows; r++) {
+      for (int c = 0; c < engine.cols; c++) {
+        final p = engine.pieceAt(r, c);
+        if (p == null) continue;
+        final ctr = _center(r, c);
+        _vis[p.id]?.moveTo(ctr.dx, ctr.dy, duration: 0.24, bounce: true);
+      }
+    }
+    HapticFeedback.lightImpact();
   }
 
   GridPos? _localToCell(Vector2 local) {
     final c = (local.x / _cell).floor();
     final r = (local.y / _cell).floor();
-    if (!engine.isActiveCell(r, c)) return null;
-    return GridPos(r, c);
+    return engine.isActiveCell(r, c) ? GridPos(r, c) : null;
   }
 
   @override
@@ -240,6 +283,11 @@ class GardenBoardComponent extends PositionComponent
     _dragSwapped = false;
   }
 
+  void _shake(double mag, double dur) {
+    _shakeMag = max(_shakeMag, mag);
+    _shakeTime = max(_shakeTime, dur);
+  }
+
   Future<void> _runShovel(GridPos pos) async {
     _isBusy = true;
     shovelArmed = false;
@@ -247,10 +295,10 @@ class GardenBoardComponent extends PositionComponent
     HapticFeedback.mediumImpact();
 
     final res = engine.useShovel(pos);
-    _spawnEffects(res);
+    _emitJuice(res);
     onStateChanged();
     await Future<void>.delayed(const Duration(milliseconds: 160));
-    await _runGravityAndCascades(startCombo: 2);
+    await _gravityLoop(startCombo: 2);
     _isBusy = false;
   }
 
@@ -260,51 +308,47 @@ class GardenBoardComponent extends PositionComponent
     if (pa == null || pb == null || pa.isObstacle || pb.isObstacle) return;
 
     _isBusy = true;
-    final ca = _cellCenter(a.row, a.col);
-    final cb = _cellCenter(b.row, b.col);
-    _visuals[pa.id]?.moveTo(cb.dx, cb.dy, duration: 0.14);
-    _visuals[pb.id]?.moveTo(ca.dx, ca.dy, duration: 0.14);
-    await Future<void>.delayed(const Duration(milliseconds: 150));
+    final ca = _center(a.row, a.col);
+    final cb = _center(b.row, b.col);
+    _vis[pa.id]?.moveTo(cb.dx, cb.dy, duration: 0.14);
+    _vis[pb.id]?.moveTo(ca.dx, ca.dy, duration: 0.14);
+    await Future<void>.delayed(const Duration(milliseconds: 145));
 
     if (!engine.canSwap(a, b)) {
       HapticFeedback.lightImpact();
-      _visuals[pa.id]?.moveTo(ca.dx, ca.dy, duration: 0.13);
-      _visuals[pb.id]?.moveTo(cb.dx, cb.dy, duration: 0.13);
-      await Future<void>.delayed(const Duration(milliseconds: 140));
+      _vis[pa.id]?.moveTo(ca.dx, ca.dy, duration: 0.13);
+      _vis[pb.id]?.moveTo(cb.dx, cb.dy, duration: 0.13);
+      await Future<void>.delayed(const Duration(milliseconds: 135));
       _isBusy = false;
       return;
     }
 
     HapticFeedback.mediumImpact();
-    final firstWave = engine.performSwap(a, b);
-    _spawnEffects(firstWave);
+    final wave1 = engine.performSwap(a, b);
+    _emitJuice(wave1);
     onStateChanged();
-    await Future<void>.delayed(const Duration(milliseconds: 170));
-
-    await _runGravityAndCascades(startCombo: 2);
+    await Future<void>.delayed(const Duration(milliseconds: 165));
+    await _gravityLoop(startCombo: 2);
 
     if (!engine.isWon && !engine.isLost && engine.findValidMove() == null) {
-      _callouts.add(
-        _FloatingCallout(x: size.x / 2, y: size.y / 2, text: 'KARIŞTIRILIYOR!'),
-      );
+      _callouts.add(_Callout(x: size.x / 2, y: size.y / 2, text: 'KARIŞTIRILIYOR!'));
       await Future<void>.delayed(const Duration(milliseconds: 220));
-      engine.shuffleMovablePieces();
-      _syncVisualsSnap();
+      shuffleWithAnimation();
     }
 
     onStateChanged();
     _isBusy = false;
   }
 
-  Future<void> _runGravityAndCascades({required int startCombo}) async {
+  Future<void> _gravityLoop({required int startCombo}) async {
     await _animateGravity();
     int combo = startCombo;
     while (true) {
       final wave = engine.resolveBoardMatches(comboStep: combo);
       if (!wave.hadAction) break;
-      _spawnEffects(wave);
+      _emitJuice(wave);
       onStateChanged();
-      await Future<void>.delayed(const Duration(milliseconds: 170));
+      await Future<void>.delayed(const Duration(milliseconds: 165));
       await _animateGravity();
       combo++;
     }
@@ -317,60 +361,90 @@ class GardenBoardComponent extends PositionComponent
       final dist = (s.toRow - s.fromRow).abs();
       final dur = (0.12 + dist * 0.032).clamp(0.14, 0.30);
       if (dur > maxDur) maxDur = dur;
-      final start = _cellCenter(s.fromRow, s.col);
-      final target = _cellCenter(s.toRow, s.col);
-      final vis = _visuals[s.piece.id] ??
-          (_visuals[s.piece.id] = _PieceVisual(x: start.dx, y: start.dy)
-            ..scale = 1.0);
-      vis.moveTo(target.dx, target.dy, duration: dur);
+      final start = _center(s.fromRow, s.col);
+      final target = _center(s.toRow, s.col);
+      final v = _vis[s.piece.id] ??
+          (_vis[s.piece.id] = _PieceVis(x: start.dx, y: start.dy)..scale = 1.0);
+      v.moveTo(target.dx, target.dy, duration: dur, bounce: true);
     }
     await Future<void>.delayed(
       Duration(milliseconds: (maxDur * 1000).round() + 30),
     );
   }
 
-  void _spawnEffects(StepResolution res) {
-    final rng = Random();
+  void _emitJuice(StepResolution res) {
     for (final entry in res.clearedPieces.entries) {
-      _visuals.remove(entry.value.id);
-      final ctr = _cellCenter(entry.key.row, entry.key.col);
-      final color = _colorForPiece(entry.value.type);
-      for (int i = 0; i < 8; i++) {
-        final a = rng.nextDouble() * pi * 2;
-        final sp = 45 + rng.nextDouble() * 95;
-        _particles.add(
-          _BurstParticle(
-            x: ctr.dx,
-            y: ctr.dy,
-            vx: cos(a) * sp,
-            vy: sin(a) * sp,
-            color: color,
-          ),
-        );
+      _vis.remove(entry.value.id);
+      final ctr = _center(entry.key.row, entry.key.col);
+      if (entry.value.isObstacle) {
+        _shake(4, 0.15);
+        for (int i = 0; i < 7; i++) {
+          final a = _rng.nextDouble() * pi * 2;
+          final sp = 55 + _rng.nextDouble() * 90;
+          _splinters.add(
+            _WoodSplinter(
+              x: ctr.dx,
+              y: ctr.dy,
+              vx: cos(a) * sp,
+              vy: sin(a) * sp - 40,
+              rot: _rng.nextDouble() * pi * 2,
+              vr: (_rng.nextDouble() - 0.5) * 14,
+            ),
+          );
+        }
+      } else {
+        final col = _colorOf(entry.value.type);
+        _rings.add(_ShockRing(x: ctr.dx, y: ctr.dy, maxR: _cell * 0.9, color: col));
+        for (int i = 0; i < 10; i++) {
+          final a = (i / 10) * pi * 2 + _rng.nextDouble() * 0.4;
+          final sp = 50 + _rng.nextDouble() * 110;
+          _sparks.add(
+            _Spark(
+              x: ctr.dx,
+              y: ctr.dy,
+              vx: cos(a) * sp,
+              vy: sin(a) * sp - 20,
+              color: i % 3 == 0 ? const Color(0xFFFEF08A) : col,
+              radius: 2.4 + _rng.nextDouble() * 2.6,
+            ),
+          );
+        }
+        if (entry.value.isPowerUp) {
+          _shake(8, 0.28);
+          _rings.add(
+            _ShockRing(
+              x: ctr.dx,
+              y: ctr.dy,
+              maxR: _cell * 2.6,
+              color: const Color(0xFFFDE047),
+            ),
+          );
+        }
       }
     }
+
     for (final entry in res.spawnedPowerUps.entries) {
-      final ctr = _cellCenter(entry.key.row, entry.key.col);
-      _visuals[entry.value.id] = _PieceVisual(x: ctr.dx, y: ctr.dy);
+      final ctr = _center(entry.key.row, entry.key.col);
+      _vis[entry.value.id] = _PieceVis(x: ctr.dx, y: ctr.dy);
+      _rings.add(
+        _ShockRing(
+          x: ctr.dx,
+          y: ctr.dy,
+          maxR: _cell * 1.4,
+          color: const Color(0xFFFEF08A),
+        ),
+      );
     }
+
     if (res.comboStep >= 2) {
       HapticFeedback.heavyImpact();
-      _callouts.add(
-        _FloatingCallout(
-          x: size.x / 2,
-          y: size.y * 0.45,
-          text: 'HARİKA! x${res.comboStep}',
-        ),
-      );
+      final label = res.comboStep == 2
+          ? 'HARİKA!'
+          : (res.comboStep == 3 ? 'MÜKEMMEL!' : 'İNANILMAZ!');
+      _callouts.add(_Callout(x: size.x / 2, y: size.y * 0.46, text: label));
     }
     if (res.rainbowSpawnedAt != null) {
-      _callouts.add(
-        _FloatingCallout(
-          x: size.x / 2,
-          y: size.y * 0.35,
-          text: 'GÖKKUŞAĞI HAZIR!',
-        ),
-      );
+      _callouts.add(_Callout(x: size.x / 2, y: size.y * 0.34, text: 'GÖKKUŞAĞI HAZIR!'));
     }
   }
 
@@ -378,169 +452,224 @@ class GardenBoardComponent extends PositionComponent
   void update(double dt) {
     super.update(dt);
     _clock += dt;
+    if (_shakeTime > 0) _shakeTime = max(0, _shakeTime - dt);
 
-    for (final vis in _visuals.values) {
-      if (vis.t < 1.0) {
-        vis.t = (vis.t + dt / vis.dur).clamp(0.0, 1.0);
-        final ease = Curves.easeOutCubic.transform(vis.t);
-        vis.x = vis.sx + (vis.tx - vis.sx) * ease;
-        vis.y = vis.sy + (vis.ty - vis.sy) * ease;
+    for (final v in _vis.values) {
+      if (v.t < 1.0) {
+        v.t = (v.t + dt / v.dur).clamp(0.0, 1.0);
+        final ease = Curves.easeOutCubic.transform(v.t);
+        v.x = v.sx + (v.tx - v.sx) * ease;
+        v.y = v.sy + (v.ty - v.sy) * ease;
+      } else if (v.squish > 0) {
+        v.squish = max(0.0, v.squish - dt * 4.5);
       }
-      if (vis.scale < 1.0) {
-        vis.scale = (vis.scale + dt * 5.5).clamp(0.0, 1.0);
-      }
+      if (v.scale < 1.0) v.scale = (v.scale + dt * 5.8).clamp(0.0, 1.0);
     }
 
-    for (int i = _particles.length - 1; i >= 0; i--) {
-      final p = _particles[i];
-      p.elapsed += dt;
-      if (p.elapsed >= _BurstParticle.duration) {
-        _particles.removeAt(i);
+    for (int i = _sparks.length - 1; i >= 0; i--) {
+      final s = _sparks[i];
+      s.t += dt;
+      if (s.t >= _Spark.dur) {
+        _sparks.removeAt(i);
         continue;
       }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vy += 120 * dt;
+    }
+
+    for (int i = _rings.length - 1; i >= 0; i--) {
+      _rings[i].t += dt;
+      if (_rings[i].t >= _ShockRing.dur) _rings.removeAt(i);
+    }
+
+    for (int i = _splinters.length - 1; i >= 0; i--) {
+      final sp = _splinters[i];
+      sp.t += dt;
+      if (sp.t >= _WoodSplinter.dur) {
+        _splinters.removeAt(i);
+        continue;
+      }
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 220 * dt;
+      sp.rot += sp.vr * dt;
     }
 
     for (int i = _callouts.length - 1; i >= 0; i--) {
-      final c = _callouts[i];
-      c.elapsed += dt;
-      c.y -= 40 * dt;
-      if (c.elapsed >= _FloatingCallout.duration) {
-        _callouts.removeAt(i);
-      }
+      _callouts[i].t += dt;
+      _callouts[i].y -= 28 * dt;
+      if (_callouts[i].t >= _Callout.dur) _callouts.removeAt(i);
     }
   }
 
   @override
   void render(Canvas canvas) {
-    // Warm wooden board frame
-    final framePaint = Paint()..color = const Color(0xFF5A3519);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(-6, -6, size.x + 12, size.y + 12),
-        const Radius.circular(18),
-      ),
-      framePaint,
-    );
+    canvas.save();
+    if (_shakeTime > 0) {
+      final m = _shakeMag * (_shakeTime / 0.25);
+      canvas.translate((_rng.nextDouble() - 0.5) * m, (_rng.nextDouble() - 0.5) * m);
+    }
 
-    // Draw active cells + grass overlay
+    // Light stone garden edging directly on the sunlit lawn (Gardenscapes look)
+    final edgePaint = Paint()..color = const Color(0xFFB9A37C);
     for (int r = 0; r < engine.rows; r++) {
       for (int c = 0; c < engine.cols; c++) {
         if (!engine.isActiveCell(r, c)) continue;
-        final rect = Rect.fromLTWH(
-          c * _cell + 2,
-          r * _cell + 2,
-          _cell - 4,
-          _cell - 4,
-        );
-        final isGrass = engine.hasGrass(r, c);
-        final cellColor = isGrass
-            ? ((r + c).isEven ? const Color(0xFF6EE787) : const Color(0xFF4ADE80))
-            : ((r + c).isEven ? const Color(0xFFF6E7CC) : const Color(0xFFEAD4AE));
         canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, const Radius.circular(9)),
-          Paint()..color = cellColor,
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(c * _cell - 1.5, r * _cell - 1.5, _cell + 3, _cell + 3),
+            const Radius.circular(8),
+          ),
+          edgePaint,
         );
       }
     }
 
-    // Draw pieces
+    // Cream stone tiles & lush green grass tiles
     for (int r = 0; r < engine.rows; r++) {
       for (int c = 0; c < engine.cols; c++) {
-        final piece = engine.pieceAt(r, c);
-        if (piece == null) continue;
-        final vis = _visuals[piece.id];
-        if (vis == null) continue;
-        final isSel = _selected == GridPos(r, c);
-        _drawPiece(canvas, piece, Offset(vis.x, vis.y), _cell * 0.34 * vis.scale, isSel);
+        if (!engine.isActiveCell(r, c)) continue;
+        final rect = Rect.fromLTWH(c * _cell + 1.5, r * _cell + 1.5, _cell - 3, _cell - 3);
+        final isGrass = engine.hasGrass(r, c);
+        final fill = isGrass
+            ? ((r + c).isEven ? const Color(0xFF6CE87F) : const Color(0xFF4DD666))
+            : ((r + c).isEven ? const Color(0xFFF7EEDB) : const Color(0xFFE9DCBE));
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, const Radius.circular(7)),
+          Paint()..color = fill,
+        );
       }
     }
 
-    // Particles
-    for (final p in _particles) {
-      final a = (1.0 - p.elapsed / _BurstParticle.duration).clamp(0.0, 1.0);
+    // Pieces
+    for (int r = 0; r < engine.rows; r++) {
+      for (int c = 0; c < engine.cols; c++) {
+        final p = engine.pieceAt(r, c);
+        if (p == null) continue;
+        final v = _vis[p.id];
+        if (v == null) continue;
+        _drawPiece(canvas, p, v, _selected == GridPos(r, c));
+      }
+    }
+
+    // Shockwave rings
+    for (final rg in _rings) {
+      final p = Curves.easeOutCubic.transform((rg.t / _ShockRing.dur).clamp(0.0, 1.0));
       canvas.drawCircle(
-        Offset(p.x, p.y),
-        3.5,
-        Paint()..color = p.color.withValues(alpha: a),
+        Offset(rg.x, rg.y),
+        rg.maxR * p,
+        Paint()
+          ..color = rg.color.withValues(alpha: (1 - p).clamp(0.0, 1.0))
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4 * (1 - p * 0.6),
+      );
+    }
+
+    // Wood splinters
+    for (final sp in _splinters) {
+      final a = (1 - sp.t / _WoodSplinter.dur).clamp(0.0, 1.0);
+      canvas.save();
+      canvas.translate(sp.x, sp.y);
+      canvas.rotate(sp.rot);
+      canvas.drawRect(
+        const Rect.fromLTWH(-5, -2.5, 10, 5),
+        Paint()..color = const Color(0xFFD97706).withValues(alpha: a),
+      );
+      canvas.restore();
+    }
+
+    // Sparks
+    for (final s in _sparks) {
+      final a = (1 - s.t / _Spark.dur).clamp(0.0, 1.0);
+      canvas.drawCircle(
+        Offset(s.x, s.y),
+        s.radius * (0.5 + a * 0.5),
+        Paint()..color = s.color.withValues(alpha: a),
       );
     }
 
     // Callouts
-    for (final c in _callouts) {
-      final a = (1.0 - c.elapsed / _FloatingCallout.duration).clamp(0.0, 1.0);
+    for (final co in _callouts) {
+      final p = (co.t / _Callout.dur).clamp(0.0, 1.0);
+      final a = p < 0.55 ? 1.0 : (1.0 - (p - 0.55) / 0.45).clamp(0.0, 1.0);
       final tp = TextPainter(
         text: TextSpan(
-          text: c.text,
+          text: co.text,
           style: TextStyle(
-            color: const Color(0xFFFDE047).withValues(alpha: a),
-            fontSize: 20,
+            color: const Color(0xFFFFE866).withValues(alpha: a),
+            fontSize: 22,
             fontWeight: FontWeight.w900,
             shadows: [
-              Shadow(
-                color: const Color(0xFF5A3519).withValues(alpha: a),
-                blurRadius: 6,
-              ),
+              Shadow(color: const Color(0xFF6B2F00).withValues(alpha: a), blurRadius: 5),
             ],
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      tp.paint(canvas, Offset(c.x - tp.width / 2, c.y - tp.height / 2));
+      tp.paint(canvas, Offset(co.x - tp.width / 2, co.y - tp.height / 2));
     }
+
+    canvas.restore();
   }
 
-  Color _colorForPiece(PieceType type) {
-    return switch (type) {
-      PieceType.apple => const Color(0xFFEF4444),
-      PieceType.pear => const Color(0xFFFACC15),
-      PieceType.drop => const Color(0xFF38BDF8),
-      PieceType.flower => const Color(0xFFF472B6),
-      PieceType.leaf => const Color(0xFF22C55E),
-      PieceType.crate => const Color(0xFFD97706),
-    };
-  }
+  Color _colorOf(PieceType t) => switch (t) {
+        PieceType.apple => const Color(0xFFEF4444),
+        PieceType.pear => const Color(0xFFFACC15),
+        PieceType.drop => const Color(0xFF38BDF8),
+        PieceType.flower => const Color(0xFFF472B6),
+        PieceType.leaf => const Color(0xFF22C55E),
+        PieceType.crate => const Color(0xFFD97706),
+      };
 
-  void _drawPiece(
-    Canvas canvas,
-    GardenPiece piece,
-    Offset center,
-    double r,
-    bool selected,
-  ) {
+  void _drawPiece(Canvas canvas, GardenPiece piece, _PieceVis v, bool selected) {
+    final r = _cell * 0.37 * v.scale;
     canvas.save();
-    canvas.translate(center.dx, center.dy);
+    canvas.translate(v.x, v.y);
+
+    if (v.squish > 0.01 && v.t >= 1.0) {
+      final b = sin(v.squish * pi * 2) * 0.12 * v.squish;
+      canvas.scale(1 + b, 1 - b);
+    }
     if (selected) {
-      final s = 1.12 + sin(_clock * 10) * 0.04;
+      final s = 1.13 + sin(_clock * 10) * 0.04;
       canvas.scale(s);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset.zero, width: _cell * 0.84, height: _cell * 0.84),
+          Rect.fromCenter(center: Offset.zero, width: _cell * 0.86, height: _cell * 0.86),
           const Radius.circular(10),
         ),
         Paint()
-          ..color = const Color(0xFFFDE047)
+          ..color = const Color(0xFFFEF08A)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.6,
       );
     }
 
+    // Contact shadow
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset(0, r * 0.8), width: r * 1.4, height: r * 0.45),
+      Paint()..color = const Color(0xFF341806).withValues(alpha: 0.24),
+    );
+
     if (piece.powerUp == PowerUpType.rainbowBlast) {
-      canvas.rotate(_clock * 2.4);
-      final sweep = Paint()
-        ..shader = const SweepGradient(
-          colors: [
-            Color(0xFFEF4444),
-            Color(0xFFFACC15),
-            Color(0xFF22C55E),
-            Color(0xFF38BDF8),
-            Color(0xFFA855F7),
-            Color(0xFFEF4444),
-          ],
-        ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 1.1));
-      canvas.drawCircle(Offset.zero, r * 1.02, sweep);
-      canvas.drawCircle(Offset.zero, r * 0.45, Paint()..color = Colors.white);
+      canvas.rotate(_clock * 2.5);
+      canvas.drawCircle(
+        Offset.zero,
+        r * 1.04,
+        Paint()
+          ..shader = const SweepGradient(
+            colors: [
+              Color(0xFFEF4444),
+              Color(0xFFFACC15),
+              Color(0xFF22C55E),
+              Color(0xFF38BDF8),
+              Color(0xFFA855F7),
+              Color(0xFFEF4444),
+            ],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 1.05)),
+      );
+      canvas.drawCircle(Offset.zero, r * 0.44, Paint()..color = Colors.white);
       canvas.restore();
       return;
     }
@@ -549,36 +678,31 @@ class GardenBoardComponent extends PositionComponent
       canvas.rotate(-0.35);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset.zero, width: r * 0.95, height: r * 1.75),
+          Rect.fromCenter(center: Offset.zero, width: r * 0.95, height: r * 1.72),
           const Radius.circular(6),
         ),
         Paint()..color = const Color(0xFFEF4444),
       );
       canvas.drawRect(
-        Rect.fromCenter(center: const Offset(0, -2), width: r * 0.95, height: r * 0.34),
+        Rect.fromCenter(center: const Offset(0, -2), width: r * 0.92, height: r * 0.3),
         Paint()..color = const Color(0xFFFDE047),
       );
-      canvas.drawCircle(
-        Offset(4, -r * 1.08),
-        3.5,
-        Paint()..color = const Color(0xFFFEF08A),
-      );
+      canvas.drawCircle(Offset(4, -r * 1.08), 3.6, Paint()..color = const Color(0xFFFEF9C3));
       canvas.restore();
       return;
     }
 
     if (piece.powerUp == PowerUpType.bomb) {
-      canvas.drawCircle(const Offset(0, 2), r * 0.92, Paint()..color = const Color(0xFF1E293B));
       canvas.drawCircle(
-        Offset(-r * 0.28, -r * 0.2),
-        r * 0.26,
-        Paint()..color = Colors.white.withValues(alpha: 0.3),
+        const Offset(0, 2),
+        r * 0.92,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.35, -0.35),
+            colors: const [Color(0xFF64748B), Color(0xFF1E293B), Color(0xFF020617)],
+          ).createShader(Rect.fromCircle(center: const Offset(0, 2), radius: r)),
       );
-      canvas.drawCircle(
-        Offset(r * 0.36, -r * 0.85),
-        4.2,
-        Paint()..color = const Color(0xFFF97316),
-      );
+      canvas.drawCircle(Offset(r * 0.36, -r * 0.84), 4.2, Paint()..color = const Color(0xFFF97316));
       canvas.restore();
       return;
     }
@@ -586,73 +710,140 @@ class GardenBoardComponent extends PositionComponent
     switch (piece.type) {
       case PieceType.crate:
         final outer = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset.zero, width: r * 1.95, height: r * 1.95),
-          const Radius.circular(7),
+          Rect.fromCenter(center: Offset.zero, width: r * 1.96, height: r * 1.96),
+          const Radius.circular(6),
         );
-        canvas.drawRRect(outer, Paint()..color = const Color(0xFF92400E));
-        canvas.drawRect(
-          Rect.fromCenter(center: Offset.zero, width: r * 1.55, height: r * 1.55),
+        canvas.drawRRect(
+          outer,
           Paint()
-            ..color = piece.crateHp >= 2
-                ? const Color(0xFFB45309)
-                : const Color(0xFFD97706),
+            ..shader = LinearGradient(
+              colors: piece.crateHp >= 2
+                  ? const [Color(0xFFD97706), Color(0xFF78350F)]
+                  : const [Color(0xFFF59E0B), Color(0xFFB45309)],
+            ).createShader(outer.outerRect),
+        );
+        canvas.drawRect(
+          Rect.fromCenter(center: Offset.zero, width: r * 1.44, height: r * 1.44),
+          Paint()
+            ..color = piece.crateHp >= 2 ? const Color(0xFF92400E) : const Color(0xFFC26D1F),
         );
         final brace = Paint()
-          ..color = const Color(0xFF451A03)
-          ..strokeWidth = piece.crateHp >= 2 ? 3.2 : 2.0;
-        canvas.drawLine(Offset(-r * 0.72, -r * 0.72), Offset(r * 0.72, r * 0.72), brace);
-        canvas.drawLine(Offset(r * 0.72, -r * 0.72), Offset(-r * 0.72, r * 0.72), brace);
+          ..color = const Color(0xFF5A2A08)
+          ..strokeWidth = piece.crateHp >= 2 ? 3.2 : 2.2;
+        canvas.drawLine(Offset(-r * 0.7, -r * 0.7), Offset(r * 0.7, r * 0.7), brace);
+        canvas.drawLine(Offset(r * 0.7, -r * 0.7), Offset(-r * 0.7, r * 0.7), brace);
+        final nail = Paint()..color = const Color(0xFFFEF3C7);
+        for (final pt in [
+          Offset(-r * 0.82, -r * 0.82),
+          Offset(r * 0.82, -r * 0.82),
+          Offset(-r * 0.82, r * 0.82),
+          Offset(r * 0.82, r * 0.82),
+        ]) {
+          canvas.drawCircle(pt, 1.8, nail);
+        }
       case PieceType.apple:
-        final red = Paint()..color = const Color(0xFFEF4444);
-        canvas.drawCircle(Offset(-r * 0.26, 2), r * 0.66, red);
-        canvas.drawCircle(Offset(r * 0.26, 2), r * 0.66, red);
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset(-r * 0.32, -r * 0.14), width: r * 0.28, height: r * 0.45),
-          Paint()..color = Colors.white.withValues(alpha: 0.42),
+        final p = Path()
+          ..moveTo(0, -r * 0.56)
+          ..cubicTo(r * 0.55, -r * 1.05, r * 1.15, -r * 0.15, r * 0.72, r * 0.65)
+          ..cubicTo(r * 0.42, r * 1.02, r * 0.1, r * 0.88, 0, r * 0.74)
+          ..cubicTo(-r * 0.1, r * 0.88, -r * 0.42, r * 1.02, -r * 0.72, r * 0.65)
+          ..cubicTo(-r * 1.15, -r * 0.15, -r * 0.55, -r * 1.05, 0, -r * 0.56);
+        canvas.drawPath(
+          p,
+          Paint()
+            ..shader = const RadialGradient(
+              center: Alignment(-0.3, -0.3),
+              colors: [Color(0xFFFF8A8A), Color(0xFFEF4444), Color(0xFFB91C1C)],
+            ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 1.05)),
         );
         canvas.drawOval(
-          Rect.fromCenter(center: Offset(r * 0.28, -r * 0.7), width: r * 0.55, height: r * 0.28),
+          Rect.fromCenter(center: Offset(-r * 0.34, -r * 0.2), width: r * 0.28, height: r * 0.48),
+          Paint()..color = Colors.white.withValues(alpha: 0.55),
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(r * 0.3, -r * 0.74), width: r * 0.56, height: r * 0.28),
           Paint()..color = const Color(0xFF22C55E),
         );
       case PieceType.pear:
-        final yellow = Paint()..color = const Color(0xFFFACC15);
-        canvas.drawCircle(Offset(0, r * 0.24), r * 0.68, yellow);
-        canvas.drawCircle(Offset(0, -r * 0.32), r * 0.44, yellow);
+        final p = Path()
+          ..moveTo(0, -r * 0.88)
+          ..cubicTo(r * 0.42, -r * 0.86, r * 0.46, -r * 0.25, r * 0.76, r * 0.25)
+          ..cubicTo(r * 0.92, r * 0.75, r * 0.42, r * 0.96, 0, r * 0.92)
+          ..cubicTo(-r * 0.42, r * 0.96, -r * 0.92, r * 0.75, -r * 0.76, r * 0.25)
+          ..cubicTo(-r * 0.46, -r * 0.25, -r * 0.42, -r * 0.86, 0, -r * 0.88);
+        canvas.drawPath(
+          p,
+          Paint()
+            ..shader = const RadialGradient(
+              center: Alignment(-0.25, -0.15),
+              colors: [Color(0xFFFEF9C3), Color(0xFFFACC15), Color(0xFFCA8A04)],
+            ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 1.05)),
+        );
         canvas.drawOval(
-          Rect.fromCenter(center: Offset(-r * 0.24, r * 0.15), width: r * 0.24, height: r * 0.44),
-          Paint()..color = Colors.white.withValues(alpha: 0.45),
+          Rect.fromCenter(center: Offset(-r * 0.24, r * 0.18), width: r * 0.24, height: r * 0.46),
+          Paint()..color = Colors.white.withValues(alpha: 0.55),
         );
       case PieceType.drop:
-        final path = Path()
-          ..moveTo(0, -r * 0.95)
-          ..quadraticBezierTo(r * 0.9, r * 0.15, 0, r * 0.9)
-          ..quadraticBezierTo(-r * 0.9, r * 0.15, 0, -r * 0.95);
-        canvas.drawPath(path, Paint()..color = const Color(0xFF38BDF8));
+        final p = Path()
+          ..moveTo(0, -r * 0.98)
+          ..cubicTo(r * 0.6, -r * 0.25, r * 0.95, r * 0.45, 0, r * 0.92)
+          ..cubicTo(-r * 0.95, r * 0.45, -r * 0.6, -r * 0.25, 0, -r * 0.98);
+        canvas.drawPath(
+          p,
+          Paint()
+            ..shader = const RadialGradient(
+              center: Alignment(-0.25, 0.05),
+              colors: [Color(0xFFE0F2FE), Color(0xFF38BDF8), Color(0xFF0284C7)],
+            ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 1.05)),
+        );
         canvas.drawOval(
-          Rect.fromCenter(center: Offset(-r * 0.2, r * 0.14), width: r * 0.24, height: r * 0.44),
-          Paint()..color = Colors.white.withValues(alpha: 0.58),
+          Rect.fromCenter(center: Offset(-r * 0.22, r * 0.18), width: r * 0.24, height: r * 0.46),
+          Paint()..color = Colors.white.withValues(alpha: 0.7),
         );
       case PieceType.flower:
-        final pink = Paint()..color = const Color(0xFFF472B6);
         for (int i = 0; i < 5; i++) {
           final a = (2 * pi / 5) * i - pi / 2;
-          canvas.drawCircle(Offset(cos(a) * r * 0.48, sin(a) * r * 0.48), r * 0.4, pink);
+          final c = Offset(cos(a) * r * 0.5, sin(a) * r * 0.5);
+          canvas.drawCircle(
+            c,
+            r * 0.42,
+            Paint()
+              ..shader = RadialGradient(
+                colors: const [Color(0xFFFCE7F3), Color(0xFFF472B6), Color(0xFFBE185D)],
+              ).createShader(Rect.fromCircle(center: c, radius: r * 0.44)),
+          );
         }
-        canvas.drawCircle(Offset.zero, r * 0.34, Paint()..color = const Color(0xFFFDE047));
-      case PieceType.leaf:
-        final path = Path()
-          ..moveTo(-r * 0.76, r * 0.6)
-          ..quadraticBezierTo(-r * 0.62, -r * 0.85, r * 0.8, -r * 0.7)
-          ..quadraticBezierTo(r * 0.62, r * 0.82, -r * 0.76, r * 0.6);
-        canvas.drawPath(path, Paint()..color = const Color(0xFF22C55E));
-        canvas.drawLine(
-          Offset(-r * 0.52, r * 0.44),
-          Offset(r * 0.48, -r * 0.44),
+        canvas.drawCircle(
+          Offset.zero,
+          r * 0.36,
           Paint()
-            ..color = const Color(0xFFBBF7D0)
-            ..strokeWidth = 1.8,
+            ..shader = const RadialGradient(
+              colors: [Color(0xFFFEF9C3), Color(0xFFFACC15), Color(0xFFB45309)],
+            ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 0.38)),
+        );
+      case PieceType.leaf:
+        final p = Path()
+          ..moveTo(-r * 0.78, r * 0.64)
+          ..cubicTo(-r * 0.85, -r * 0.55, r * 0.15, -r * 0.95, r * 0.86, -r * 0.72)
+          ..cubicTo(r * 0.82, r * 0.25, r * 0.15, r * 0.92, -r * 0.78, r * 0.64);
+        canvas.drawPath(
+          p,
+          Paint()
+            ..shader = const RadialGradient(
+              center: Alignment(-0.2, -0.2),
+              colors: [Color(0xFF86EFAC), Color(0xFF22C55E), Color(0xFF15803D)],
+            ).createShader(Rect.fromCircle(center: Offset.zero, radius: r * 1.1)),
+        );
+        canvas.drawLine(
+          Offset(-r * 0.56, r * 0.46),
+          Offset(r * 0.52, -r * 0.46),
+          Paint()
+            ..color = const Color(0xFFDCFCE7)
+            ..strokeWidth = 1.8
+            ..strokeCap = StrokeCap.round,
         );
     }
+
     canvas.restore();
   }
 }

@@ -8,8 +8,9 @@ import '../../../core/garden_theme.dart';
 import '../../garden/view_models/garden_app_view_model.dart';
 import '../flame/garden_match_game.dart';
 
-/// Gardenscapes-style Match-3 level screen with goals, Rainbow Blast meter,
-/// Shovel booster, and AdMob Rewarded Ad / Coin monetization prompts.
+/// Gardenscapes reference-matched Match-3 screen: sunlit green lawn backdrop,
+/// left vertical wooden plaque (Butler portrait + vertical goals + moves + Rainbow Orb),
+/// center stone-edged board, right vertical circular boosters, and AdMob modals.
 class MatchLevelView extends StatefulWidget {
   const MatchLevelView({
     super.key,
@@ -37,10 +38,6 @@ class _MatchLevelViewState extends State<MatchLevelView> {
   @override
   void initState() {
     super.initState();
-    _initLevel();
-  }
-
-  void _initLevel() {
     final def = LevelCatalog.getLevel(widget.levelNumber);
     _engine = GardenMatchEngine(definition: def);
     _game = GardenMatchGame(
@@ -51,9 +48,6 @@ class _MatchLevelViewState extends State<MatchLevelView> {
         if (mounted) setState(() => _shovelArmed = false);
       },
     );
-    _winHandled = false;
-    _earnedCoins = 0;
-    _coinsDoubled = false;
   }
 
   Future<void> _handleBoardChanged() async {
@@ -61,9 +55,7 @@ class _MatchLevelViewState extends State<MatchLevelView> {
     if (_engine.isWon && !_winHandled) {
       _winHandled = true;
       final reward = await _vm.onLevelWon(leftoverMoves: _engine.movesLeft);
-      if (mounted) {
-        setState(() => _earnedCoins = reward);
-      }
+      if (mounted) setState(() => _earnedCoins = reward);
       return;
     }
     setState(() {});
@@ -95,108 +87,145 @@ class _MatchLevelViewState extends State<MatchLevelView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: GardenTheme.woodDark,
-      body: SafeArea(
-        child: Stack(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0.1, -0.15),
+            radius: 1.05,
+            colors: [Color(0xFF86D93F), Color(0xFF5EB529), Color(0xFF3A8217)],
+          ),
+        ),
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Row(
+                children: [
+                  _buildLeftWoodPanel(),
+                  Expanded(child: GameWidget(game: _game)),
+                  _buildRightBoosterColumn(),
+                ],
+              ),
+              if (_engine.isWon) _buildWinOverlay(),
+              if (_engine.isLost) _buildOutOfMovesOverlay(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLeftWoodPanel() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 10, 4, 10),
+      child: SizedBox(
+        width: 68,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
-              children: [
-                _buildTopBar(),
-                if (_engine.definition.tip != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    child: Text(
-                      _engine.definition.tip!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: GardenTheme.parchment,
-                        fontSize: 12,
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF9E6230), Color(0xFF6B3C17)],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFD9A05B), width: 2.2),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 4)),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFFFE680), width: 2),
+                    ),
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/images/butler_portrait.jpg',
+                        width: 46,
+                        height: 46,
+                        fit: BoxFit.cover,
                       ),
                     ),
                   ),
-                Expanded(child: GameWidget(game: _game)),
-                _buildBottomBoosters(),
-              ],
+                  const SizedBox(height: 10),
+                  ..._engine.goals.map(_buildGoalTile),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: Divider(color: Color(0x66FFE680), height: 2),
+                  ),
+                  const Text(
+                    'HAMLE',
+                    style: TextStyle(
+                      color: Color(0xFFFFE680),
+                      fontSize: 9,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  Text(
+                    '${_engine.movesLeft}',
+                    style: TextStyle(
+                      color: _engine.movesLeft <= 5 ? const Color(0xFFFF8A8A) : Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            if (_engine.isWon) _buildWinOverlay(),
-            if (_engine.isLost) _buildOutOfMovesOverlay(),
+            // Bottom-left Rainbow Blast Glass Orb
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF2B1508),
+                border: Border.all(color: const Color(0xFFF6C86E), width: 3),
+                boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8)],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  FractionallySizedBox(
+                    heightFactor: _engine.rainbowCharge / 100.0,
+                    widthFactor: 1.0,
+                    child: Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [Color(0xFF38BDF8), Color(0xFFF472B6), Color(0xFFFDE047)],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Center(
+                    child: Text(
+                      '${_engine.rainbowCharge}%',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildTopBar() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: GardenTheme.woodWarm,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: GardenTheme.gold.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: _giveUpAndExit,
-            icon: const Icon(Icons.close_rounded, color: GardenTheme.cream),
-            tooltip: 'Çık',
-          ),
-          // Moves counter
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: _engine.movesLeft <= 5 ? GardenTheme.berry : GardenTheme.amber,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'HAMLE',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  '${_engine.movesLeft}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          // Goal chips
-          Expanded(
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              alignment: WrapAlignment.center,
-              children: _engine.goals.map(_buildGoalChip).toList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGoalChip(LevelGoal goal) {
-    final label = goal.isGrassGoal
-        ? 'Çimen'
-        : switch (goal.pieceType!) {
-            PieceType.apple => 'Elma',
-            PieceType.pear => 'Armut',
-            PieceType.drop => 'Damla',
-            PieceType.flower => 'Çiçek',
-            PieceType.leaf => 'Yaprak',
-            PieceType.crate => 'Kasa',
-          };
+  Widget _buildGoalTile(LevelGoal goal) {
     final dotColor = goal.isGrassGoal
         ? GardenTheme.leafLight
         : switch (goal.pieceType!) {
@@ -207,28 +236,28 @@ class _MatchLevelViewState extends State<MatchLevelView> {
             PieceType.leaf => GardenTheme.emerald,
             PieceType.crate => const Color(0xFFD97706),
           };
-
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
-        color: GardenTheme.woodDark.withValues(alpha: 0.7),
+        color: const Color(0xFF4A250B).withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            width: 10,
-            height: 10,
+            width: 11,
+            height: 11,
             decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 5),
           Text(
-            goal.isComplete ? '$label ✓' : '$label: ${goal.remaining}',
+            goal.isComplete ? '✓' : '${goal.remaining}',
             style: TextStyle(
-              color: goal.isComplete ? GardenTheme.leafLight : GardenTheme.cream,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
+              color: goal.isComplete ? const Color(0xFF86EFAC) : Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
             ),
           ),
         ],
@@ -236,55 +265,38 @@ class _MatchLevelViewState extends State<MatchLevelView> {
     );
   }
 
-  Widget _buildBottomBoosters() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Row(
+  Widget _buildRightBoosterColumn() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 8, 14),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Rainbow Blast charge meter
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Gökkuşağı Patlaması %${_engine.rainbowCharge}',
-                  style: const TextStyle(
-                    color: GardenTheme.parchment,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: _engine.rainbowCharge / 100.0,
-                    minHeight: 8,
-                    backgroundColor: GardenTheme.woodWarm,
-                    valueColor: const AlwaysStoppedAnimation<Color>(GardenTheme.gold),
-                  ),
-                ),
-              ],
-            ),
+          Column(
+            children: [
+              _CircleBooster(
+                icon: Icons.hardware_rounded,
+                badge: _shovelArmed ? '!' : '${_vm.shovels}',
+                active: _shovelArmed,
+                onTap: _vm.shovels > 0
+                    ? () {
+                        setState(() {
+                          _shovelArmed = !_shovelArmed;
+                          _game.setShovelArmed(_shovelArmed);
+                        });
+                      }
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              _CircleBooster(
+                icon: Icons.refresh_rounded,
+                onTap: _game.shuffleBoard,
+              ),
+            ],
           ),
-          const SizedBox(width: 14),
-          // Shovel booster button
-          ElevatedButton.icon(
-            onPressed: _vm.shovels > 0
-                ? () {
-                    setState(() {
-                      _shovelArmed = !_shovelArmed;
-                      _game.setShovelArmed(_shovelArmed);
-                    });
-                  }
-                : null,
-            icon: const Icon(Icons.hardware_rounded, size: 18),
-            label: Text(_shovelArmed ? 'TAŞ SEÇ!' : 'Kürek (${_vm.shovels})'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _shovelArmed ? GardenTheme.gold : GardenTheme.emerald,
-              foregroundColor: _shovelArmed ? GardenTheme.woodDark : Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
+          _CircleBooster(
+            icon: Icons.undo_rounded,
+            gold: true,
+            onTap: _giveUpAndExit,
           ),
         ],
       ),
@@ -300,7 +312,7 @@ class _MatchLevelViewState extends State<MatchLevelView> {
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             color: GardenTheme.cream,
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(26),
             border: Border.all(color: GardenTheme.gold, width: 3),
           ),
           child: Column(
@@ -339,6 +351,7 @@ class _MatchLevelViewState extends State<MatchLevelView> {
                     backgroundColor: GardenTheme.amber,
                     foregroundColor: GardenTheme.woodDark,
                     padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: const StadiumBorder(),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -349,6 +362,7 @@ class _MatchLevelViewState extends State<MatchLevelView> {
                   backgroundColor: GardenTheme.emerald,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: const StadiumBorder(),
                 ),
                 child: const Text(
                   'BAHÇEYE DÖN ★',
@@ -371,7 +385,7 @@ class _MatchLevelViewState extends State<MatchLevelView> {
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             color: GardenTheme.cream,
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(26),
             border: Border.all(color: GardenTheme.berry, width: 2.5),
           ),
           child: Column(
@@ -402,6 +416,7 @@ class _MatchLevelViewState extends State<MatchLevelView> {
                   backgroundColor: GardenTheme.emerald,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: const StadiumBorder(),
                 ),
               ),
               const SizedBox(height: 10),
@@ -413,6 +428,7 @@ class _MatchLevelViewState extends State<MatchLevelView> {
                   backgroundColor: GardenTheme.gold,
                   foregroundColor: GardenTheme.woodDark,
                   padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: const StadiumBorder(),
                 ),
               ),
               const SizedBox(height: 10),
@@ -426,6 +442,78 @@ class _MatchLevelViewState extends State<MatchLevelView> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CircleBooster extends StatelessWidget {
+  const _CircleBooster({
+    required this.icon,
+    required this.onTap,
+    this.badge,
+    this.active = false,
+    this.gold = false,
+  });
+
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? badge;
+  final bool active;
+  final bool gold;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: gold || active
+                    ? const [Color(0xFFFFE866), Color(0xFFE58C00)]
+                    : const [Colors.white, Color(0xFFF3E7CE)],
+              ),
+              border: Border.all(color: const Color(0xFFD6A55C), width: 2.2),
+              boxShadow: const [
+                BoxShadow(color: Colors.black38, blurRadius: 6, offset: Offset(0, 3)),
+              ],
+            ),
+            child: Icon(
+              icon,
+              color: gold || active ? const Color(0xFF4E2600) : const Color(0xFF2B6CB0),
+              size: 22,
+            ),
+          ),
+          if (badge != null)
+            Positioned(
+              right: -3,
+              bottom: -3,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: GardenTheme.emerald,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: Text(
+                  badge!,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
