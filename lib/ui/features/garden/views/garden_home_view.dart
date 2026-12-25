@@ -2,17 +2,26 @@ import 'package:flutter/material.dart';
 
 import '../../../../data/services/iap_service.dart';
 import '../../../../domain/logic/level_catalog.dart';
-import '../../../../domain/models/garden_models.dart';
 import '../../../core/garden_theme.dart';
 import '../../match3/views/match_level_view.dart';
 import '../view_models/garden_app_view_model.dart';
 
-/// Main Gardenscapes-style home screen: zoomable isometric mansion garden,
-/// interactive renovation pins, Butler Kemal story bar, Task Tablet, and IAP Shop.
-class GardenHomeView extends StatelessWidget {
+/// Landscape Gardenscapes-style home screen: wide isometric mansion garden,
+/// top wooden resource pills, bottom-left turquoise Task Tablet & Shop buttons,
+/// and the signature golden-orange triangular Play button on bottom-right.
+class GardenHomeView extends StatefulWidget {
   const GardenHomeView({super.key, required this.viewModel});
 
   final GardenAppViewModel viewModel;
+
+  @override
+  State<GardenHomeView> createState() => _GardenHomeViewState();
+}
+
+class _GardenHomeViewState extends State<GardenHomeView> {
+  bool _showButlerBubble = true;
+
+  GardenAppViewModel get viewModel => widget.viewModel;
 
   void _playNextLevel(BuildContext context) {
     if (!viewModel.canStartLevel) {
@@ -39,7 +48,7 @@ class GardenHomeView extends StatelessWidget {
           style: TextStyle(fontWeight: FontWeight.w900, color: GardenTheme.forestDark),
         ),
         content: const Text(
-          'Yeni can 30 dakikada bir yenilenir. İstersen kısa bir reklam izleyerek hemen +1 Can kazanabilirsin!',
+          'Yeni can 30 dakikada bir yenilenir. Kısa bir reklam izleyerek hemen +1 Can kazanabilirsin!',
         ),
         actions: [
           TextButton(
@@ -50,9 +59,7 @@ class GardenHomeView extends StatelessWidget {
             onPressed: () async {
               final ok = await viewModel.watchAdForLife();
               if (ctx.mounted) Navigator.pop(ctx);
-              if (ok && context.mounted) {
-                _playNextLevel(context);
-              }
+              if (ok && context.mounted) _playNextLevel(context);
             },
             icon: const Icon(Icons.play_circle_fill_rounded),
             label: const Text('Reklam İzle (+1 Can)'),
@@ -76,122 +83,135 @@ class GardenHomeView extends StatelessWidget {
     }
 
     int selectedStyle = 0;
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      backgroundColor: GardenTheme.cream,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             final canAfford = viewModel.stars >= task.starCost;
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'GÖREV TABLETİ',
-                    style: TextStyle(
-                      color: GardenTheme.woodWarm.withValues(alpha: 0.8),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    task.title,
-                    style: const TextStyle(
-                      color: GardenTheme.forestDark,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(task.storyIntro, style: const TextStyle(color: GardenTheme.woodDark)),
-                  const SizedBox(height: 16),
-                  const Text(
-                    '3 Stilden Birini Seç:',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: GardenTheme.forestDark,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: List.generate(task.styles.length, (idx) {
-                      final st = task.styles[idx];
-                      final active = idx == selectedStyle;
-                      return Expanded(
-                        child: GestureDetector(
-                          onTap: () => setModalState(() => selectedStyle = idx),
-                          child: Container(
-                            margin: EdgeInsets.only(right: idx < 2 ? 8 : 0),
-                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-                            decoration: BoxDecoration(
-                              color: active ? GardenTheme.parchment : Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: active ? GardenTheme.emerald : Colors.black12,
-                                width: active ? 2.4 : 1.0,
-                              ),
-                            ),
-                            child: Column(
-                              children: [
-                                Container(
-                                  width: 28,
-                                  height: 28,
-                                  decoration: BoxDecoration(
-                                    color: Color(st.primaryHex),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: Color(st.accentHex), width: 3),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  st.name,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    color: GardenTheme.woodDark,
-                                  ),
-                                ),
-                              ],
+            return Dialog(
+              backgroundColor: GardenTheme.cream,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: const BorderSide(color: Color(0xFFC98B42), width: 3),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'GÖREV TABLETİ',
+                            style: TextStyle(
+                              color: GardenTheme.woodWarm,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.4,
                             ),
                           ),
+                          IconButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        task.title,
+                        style: const TextStyle(
+                          color: GardenTheme.forestDark,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w900,
                         ),
-                      );
-                    }),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        task.storyIntro,
+                        style: const TextStyle(color: GardenTheme.woodDark, fontSize: 12.5),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: List.generate(task.styles.length, (idx) {
+                          final st = task.styles[idx];
+                          final active = idx == selectedStyle;
+                          return Expanded(
+                            child: GestureDetector(
+                              onTap: () => setModalState(() => selectedStyle = idx),
+                              child: Container(
+                                margin: EdgeInsets.only(right: idx < 2 ? 8 : 0),
+                                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+                                decoration: BoxDecoration(
+                                  color: active ? GardenTheme.parchment : Colors.white,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: active ? GardenTheme.emerald : Colors.black12,
+                                    width: active ? 2.4 : 1.0,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Container(
+                                      width: 26,
+                                      height: 26,
+                                      decoration: BoxDecoration(
+                                        color: Color(st.primaryHex),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Color(st.accentHex), width: 3),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      st.name,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: GardenTheme.woodDark,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton(
+                        onPressed: canAfford
+                            ? () async {
+                                await viewModel.completeGardenTask(task, selectedStyle);
+                                if (mounted) setState(() => _showButlerBubble = true);
+                                if (ctx.mounted) Navigator.pop(ctx);
+                              }
+                            : () {
+                                Navigator.pop(ctx);
+                                _playNextLevel(context);
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: canAfford ? GardenTheme.emerald : GardenTheme.amber,
+                          foregroundColor: canAfford ? Colors.white : GardenTheme.woodDark,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          canAfford
+                              ? '★ ${task.starCost} HARCA VE YENİLE'
+                              : 'YILDIZ KAZAN (SEVİYE ${viewModel.currentLevel})',
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 18),
-                  ElevatedButton(
-                    onPressed: canAfford
-                        ? () async {
-                            await viewModel.completeGardenTask(task, selectedStyle);
-                            if (ctx.mounted) Navigator.pop(ctx);
-                          }
-                        : () {
-                            Navigator.pop(ctx);
-                            _playNextLevel(context);
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: canAfford ? GardenTheme.emerald : GardenTheme.amber,
-                      foregroundColor: canAfford ? Colors.white : GardenTheme.woodDark,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    child: Text(
-                      canAfford
-                          ? '★ ${task.starCost} HARCA VE YENİLE'
-                          : 'YILDIZ KAZAN (SEVİYE ${viewModel.currentLevel})',
-                      style: const TextStyle(fontWeight: FontWeight.w900),
-                    ),
-                  ),
-                ],
+                ),
               ),
             );
           },
@@ -201,126 +221,113 @@ class GardenHomeView extends StatelessWidget {
   }
 
   void _openShop(BuildContext context) {
-    showModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: GardenTheme.cream,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'BAHÇE MAĞAZASI',
-                    style: TextStyle(
-                      color: GardenTheme.forestDark,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w900,
+      builder: (ctx) => Dialog(
+        backgroundColor: GardenTheme.cream,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: const BorderSide(color: Color(0xFFC98B42), width: 3),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460, maxHeight: 360),
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'BAHÇE MAĞAZASI',
+                      style: TextStyle(
+                        color: GardenTheme.forestDark,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => viewModel.iapService.restorePurchases(),
-                    child: const Text('Geri Yükle'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ...IapService.catalog.map((item) {
-                final disabled = item.removesAds && viewModel.adsRemoved;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: item.badge != null
-                          ? GardenTheme.gold
-                          : Colors.black12,
-                      width: item.badge != null ? 1.8 : 1,
+                    Row(
+                      children: [
+                        TextButton(
+                          onPressed: () => viewModel.iapService.restorePurchases(),
+                          child: const Text('Geri Yükle'),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                        ),
+                      ],
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                  ],
+                ),
+                Expanded(
+                  child: ListView(
+                    children: IapService.catalog.map((item) {
+                      final disabled = item.removesAds && viewModel.adsRemoved;
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: item.badge != null ? GardenTheme.gold : Colors.black12,
+                            width: item.badge != null ? 1.8 : 1,
+                          ),
+                        ),
+                        child: Row(
                           children: [
-                            Row(
-                              children: [
-                                Text(
-                                  item.title,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    color: GardenTheme.forestDark,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.title,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      color: GardenTheme.forestDark,
+                                    ),
                                   ),
-                                ),
-                                if (item.badge != null) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: GardenTheme.gold,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      item.badge!,
-                                      style: const TextStyle(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w900,
-                                        color: GardenTheme.woodDark,
-                                      ),
-                                    ),
+                                  Text(
+                                    item.subtitle,
+                                    style: const TextStyle(fontSize: 11.5, color: GardenTheme.woodWarm),
                                   ),
                                 ],
-                              ],
+                              ),
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              item.subtitle,
-                              style: const TextStyle(fontSize: 12, color: GardenTheme.woodWarm),
+                            ElevatedButton(
+                              onPressed: disabled
+                                  ? null
+                                  : () async {
+                                      final granted = await viewModel.purchaseShopItem(item);
+                                      if (granted && ctx.mounted) {
+                                        ScaffoldMessenger.of(ctx).showSnackBar(
+                                          SnackBar(content: Text('${item.title} hesabına eklendi!')),
+                                        );
+                                      }
+                                    },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: GardenTheme.emerald,
+                                foregroundColor: Colors.white,
+                                shape: const StadiumBorder(),
+                              ),
+                              child: Text(
+                                disabled ? 'ALINDI' : viewModel.iapService.priceFor(item),
+                                style: const TextStyle(fontWeight: FontWeight.w800),
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      ElevatedButton(
-                        onPressed: disabled
-                            ? null
-                            : () async {
-                                final granted = await viewModel.purchaseShopItem(item);
-                                if (granted && ctx.mounted) {
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    SnackBar(content: Text('${item.title} hesabına eklendi!')),
-                                  );
-                                }
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: GardenTheme.emerald,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        child: Text(
-                          disabled ? 'ALINDI' : viewModel.iapService.priceFor(item),
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
+                      );
+                    }).toList(),
                   ),
-                );
-              }),
-            ],
+                ),
+              ],
+            ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -330,40 +337,39 @@ class GardenHomeView extends StatelessWidget {
       body: ListenableBuilder(
         listenable: viewModel,
         builder: (context, _) {
+          final next = viewModel.nextTask;
+          final hasTaskReady = next != null && viewModel.stars >= next.starCost;
+
           return Stack(
             children: [
-              // 1. Zoomable / Pannable Isometric Mansion Garden Illustration
+              // 1. Wide Landscape Zoomable Isometric Mansion Garden
               Positioned.fill(
                 child: InteractiveViewer(
                   minScale: 1.0,
-                  maxScale: 2.6,
+                  maxScale: 2.8,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       return Stack(
                         fit: StackFit.expand,
                         children: [
-                          Image.asset(
-                            'assets/images/garden_bg.jpg',
-                            fit: BoxFit.cover,
-                          ),
-                          // Interactive renovation landmark pins
+                          Image.asset('assets/images/garden_bg.jpg', fit: BoxFit.cover),
                           ...LevelCatalog.gardenTasks.map((task) {
                             final chosenIdx = viewModel.builtTasks[task.id];
                             final isBuilt = chosenIdx != null;
-                            final isNext = viewModel.nextTask?.id == task.id;
+                            final isNext = next?.id == task.id;
+                            if (!isBuilt && !isNext) return const SizedBox.shrink();
                             final style = isBuilt ? task.styles[chosenIdx] : null;
                             return Positioned(
-                              left: constraints.maxWidth * task.mapX - 24,
-                              top: constraints.maxHeight * task.mapY - 24,
+                              left: constraints.maxWidth * task.mapX - 30,
+                              top: constraints.maxHeight * task.mapY - 18,
                               child: GestureDetector(
                                 onTap: () => _openTaskTablet(context),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 250),
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                   decoration: BoxDecoration(
                                     color: isBuilt
                                         ? Color(style!.primaryHex).withValues(alpha: 0.94)
-                                        : (isNext ? GardenTheme.gold : Colors.white.withValues(alpha: 0.85)),
+                                        : GardenTheme.gold,
                                     borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
                                       color: isBuilt ? Color(style!.accentHex) : GardenTheme.woodDark,
@@ -373,24 +379,13 @@ class GardenHomeView extends StatelessWidget {
                                       BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 3)),
                                     ],
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        isBuilt ? Icons.check_circle_rounded : Icons.star_rounded,
-                                        size: 16,
-                                        color: isBuilt ? GardenTheme.forestDark : GardenTheme.woodDark,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        isBuilt ? style!.name : '${task.starCost}',
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w900,
-                                          color: GardenTheme.woodDark,
-                                        ),
-                                      ),
-                                    ],
+                                  child: Text(
+                                    isBuilt ? '✓ ${style!.name}' : '★ ${task.starCost}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w900,
+                                      color: GardenTheme.woodDark,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -403,34 +398,37 @@ class GardenHomeView extends StatelessWidget {
                 ),
               ),
 
-              // 2. Top Economy HUD (Lives, Stars, Coins, Daily Gift)
+              // 2. Top Landscape Resource Bar (Gardenscapes warm brown/gold pills)
               SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   child: Row(
                     children: [
-                      _TopBadge(
+                      _WoodResourcePill(
                         icon: Icons.favorite_rounded,
                         iconColor: GardenTheme.berry,
-                        text: viewModel.hasUnlimitedLives ? '∞' : '${viewModel.lives}',
+                        text: viewModel.hasUnlimitedLives
+                            ? '∞'
+                            : (viewModel.lives >= 5 ? '5 Full' : '${viewModel.lives}'),
                       ),
-                      const SizedBox(width: 8),
-                      _TopBadge(
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        onTap: () => _openShop(context),
+                        child: _WoodResourcePill(
+                          icon: Icons.monetization_on_rounded,
+                          iconColor: GardenTheme.gold,
+                          text: '${viewModel.coins}',
+                          showPlus: true,
+                        ),
+                      ),
+                      const Spacer(),
+                      _WoodResourcePill(
                         icon: Icons.star_rounded,
                         iconColor: GardenTheme.gold,
                         text: '${viewModel.stars}',
                       ),
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () => _openShop(context),
-                        child: _TopBadge(
-                          icon: Icons.monetization_on_rounded,
-                          iconColor: GardenTheme.amber,
-                          text: '${viewModel.coins} +',
-                        ),
-                      ),
-                      const Spacer(),
-                      if (viewModel.canClaimDaily)
+                      if (viewModel.canClaimDaily) ...[
+                        const SizedBox(width: 10),
                         ElevatedButton.icon(
                           onPressed: () async {
                             final bonus = await viewModel.claimDailyReward();
@@ -445,114 +443,120 @@ class GardenHomeView extends StatelessWidget {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: GardenTheme.blossom,
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            shape: const StadiumBorder(),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
               ),
 
-              // 3. Bottom Butler Kemal Dialogue + Task & Play Action Bar
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 14,
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Butler Kemal dialogue card
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: GardenTheme.cream.withValues(alpha: 0.95),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: GardenTheme.gold, width: 2),
-                          boxShadow: const [
-                            BoxShadow(color: Colors.black38, blurRadius: 12),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            ClipOval(
-                              child: Image.asset(
-                                'assets/images/butler_portrait.jpg',
-                                width: 54,
-                                height: 54,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Bahçıvan Kemal',
-                                    style: TextStyle(
-                                      color: GardenTheme.emerald,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                  Text(
-                                    viewModel.butlerMessage,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: GardenTheme.woodDark,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+              // 3. Dismissible Butler Kemal Speech Toast (Top-Center/Bottom-Center)
+              if (_showButlerBubble)
+                Positioned(
+                  left: 110,
+                  right: 130,
+                  bottom: 16,
+                  child: SafeArea(
+                    top: false,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: GardenTheme.cream.withValues(alpha: 0.96),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: const Color(0xFFC98B42), width: 2.2),
+                        boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 10)],
                       ),
-                      const SizedBox(height: 10),
-                      // Action row: Task Tablet + Shop + Play Level
-                      Row(
+                      child: Row(
                         children: [
-                          ElevatedButton.icon(
-                            onPressed: () => _openTaskTablet(context),
-                            icon: const Icon(Icons.assignment_rounded),
-                            label: Text(
-                              viewModel.nextTask != null
-                                  ? 'Görev (★${viewModel.nextTask!.starCost})'
-                                  : 'Tamam ✓',
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: GardenTheme.cream,
-                              foregroundColor: GardenTheme.forestDark,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                          ClipOval(
+                            child: Image.asset(
+                              'assets/images/butler_portrait.jpg',
+                              width: 40,
+                              height: 40,
+                              fit: BoxFit.cover,
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: () => _playNextLevel(context),
-                              icon: const Icon(Icons.play_arrow_rounded, size: 26),
-                              label: Text(
-                                'SEVİYE ${viewModel.currentLevel}',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-                              ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: GardenTheme.emerald,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                elevation: 6,
+                            child: Text(
+                              viewModel.butlerMessage,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: GardenTheme.woodDark,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
+                          IconButton(
+                            onPressed: () => setState(() => _showButlerBubble = false),
+                            icon: const Icon(Icons.close_rounded, size: 18, color: GardenTheme.woodWarm),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
                         ],
                       ),
+                    ),
+                  ),
+                ),
+
+              // 4. Bottom-Left Turquoise Square Buttons (Tasks + Shop)
+              Positioned(
+                left: 16,
+                bottom: 14,
+                child: SafeArea(
+                  top: false,
+                  child: Row(
+                    children: [
+                      _SquareGardenButton(
+                        icon: Icons.assignment_rounded,
+                        badge: hasTaskReady ? '1' : null,
+                        onTap: () => _openTaskTablet(context),
+                      ),
+                      const SizedBox(width: 10),
+                      _SquareGardenButton(
+                        icon: Icons.storefront_rounded,
+                        onTap: () => _openShop(context),
+                      ),
                     ],
+                  ),
+                ),
+              ),
+
+              // 5. Bottom-Right Signature Gardenscapes Golden-Orange Triangular Play Button!
+              Positioned(
+                right: 18,
+                bottom: 14,
+                child: SafeArea(
+                  top: false,
+                  child: GestureDetector(
+                    onTap: () => _playNextLevel(context),
+                    child: SizedBox(
+                      width: 82,
+                      height: 76,
+                      child: CustomPaint(
+                        painter: _PlayTrianglePainter(),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: Text(
+                              '${viewModel.currentLevel}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                                shadows: [
+                                  Shadow(color: Color(0xFF9A4D00), blurRadius: 4, offset: Offset(0, 2)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -564,30 +568,37 @@ class GardenHomeView extends StatelessWidget {
   }
 }
 
-class _TopBadge extends StatelessWidget {
-  const _TopBadge({
+class _WoodResourcePill extends StatelessWidget {
+  const _WoodResourcePill({
     required this.icon,
     required this.iconColor,
     required this.text,
+    this.showPlus = false,
   });
 
   final IconData icon;
   final Color iconColor;
   final String text;
+  final bool showPlus;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: GardenTheme.woodDark.withValues(alpha: 0.85),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFA86A36), Color(0xFF6B3D18)],
+        ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: GardenTheme.gold.withValues(alpha: 0.6)),
+        border: Border.all(color: const Color(0xFFE5B46C), width: 2),
+        boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6, offset: Offset(0, 3))],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: iconColor, size: 17),
+          Icon(icon, color: iconColor, size: 18),
           const SizedBox(width: 5),
           Text(
             text,
@@ -597,8 +608,120 @@ class _TopBadge extends StatelessWidget {
               fontSize: 13,
             ),
           ),
+          if (showPlus) ...[
+            const SizedBox(width: 6),
+            Container(
+              width: 18,
+              height: 18,
+              decoration: const BoxDecoration(
+                color: GardenTheme.emerald,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 14),
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+class _SquareGardenButton extends StatelessWidget {
+  const _SquareGardenButton({
+    required this.icon,
+    required this.onTap,
+    this.badge,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF56D8EC), Color(0xFF1A94B8)],
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE9BA72), width: 3),
+              boxShadow: const [
+                BoxShadow(color: Colors.black45, blurRadius: 8, offset: Offset(0, 4)),
+              ],
+            ),
+            child: Icon(icon, color: Colors.white, size: 28),
+          ),
+          if (badge != null)
+            Positioned(
+              right: -4,
+              top: -4,
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: GardenTheme.berry,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+                child: Center(
+                  child: Text(
+                    badge!,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlayTrianglePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width * 0.14, size.height * 0.08)
+      ..quadraticBezierTo(size.width * 0.14, 0, size.width * 0.28, size.height * 0.05)
+      ..lineTo(size.width * 0.90, size.height * 0.42)
+      ..quadraticBezierTo(size.width * 1.0, size.height * 0.50, size.width * 0.90, size.height * 0.58)
+      ..lineTo(size.width * 0.28, size.height * 0.95)
+      ..quadraticBezierTo(size.width * 0.14, size.height, size.width * 0.14, size.height * 0.90)
+      ..close();
+
+    canvas.drawShadow(path, Colors.black54, 8, false);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFEC61), Color(0xFFFFAE12), Color(0xFFE67E00)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = const Color(0xFFFFF5B8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
