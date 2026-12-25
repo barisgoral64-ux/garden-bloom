@@ -1,0 +1,25 @@
+name: garden_bloom
+description: Gardenscapes-style match-3 & isometric mansion garden renovation game for Android and iOS, ready for Google Play monetization.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flame: ^1.22.0
+  shared_preferences: ^2.3.3
+  google_mobile_ads: ^5.2.0
+  in_app_purchase: ^3.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
